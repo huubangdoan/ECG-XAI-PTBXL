@@ -1,0 +1,36 @@
+{
+  "total_records": 21837,
+  "records_with_diagnostic": 21430,
+  "records_without_diagnostic": 407,
+  "train_samples": 17111,
+  "val_samples": 2156,
+  "test_samples": 2163,
+  "target_classes": [
+    "NORM",
+    "MI",
+    "STTC",
+    "CD",
+    "HYP"
+  ],
+  "class_counts_train": {
+    "NORM": 7607,
+    "MI": 4389,
+    "STTC": 4193,
+    "CD": 3912,
+    "HYP": 2121
+  },
+  "class_counts_val": {
+    "NORM": 957,
+    "MI": 544,
+    "STTC": 534,
+    "CD": 497,
+    "HYP": 271
+  },
+  "class_counts_test": {
+    "NORM": 964,
+    "MI": 553,
+    "STTC": 523,
+    "CD": 498,
+    "HYP": 263
+  }
+}
