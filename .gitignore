@@ -128,3 +128,6 @@ logs/
 # ------------------------------------------------------------------------------
 external/**/.git/
 external/**/.github/
+# Streamlit
+.streamlit/secrets.toml
+*.npy
