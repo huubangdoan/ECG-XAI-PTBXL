@@ -1,0 +1,37 @@
+dataset_version: "1.0.3"
+raw_dir: data/raw/ptb-xl-1.0.3
+processed_dir: data/processed/ptbxl_100hz_v1
+sampling_rate: 100
+n_samples: 1000
+leads: [I, II, III, AVR, AVL, AVF, V1, V2, V3, V4, V5, V6]
+superclasses: [NORM, MI, STTC, CD, HYP]
+folds:
+  train: [1, 2, 3, 4, 5, 6, 7, 8]
+  val: [9]
+  test: [10]
+min_likelihood: 0
+report_likelihood_thresholds: [30]
+download:
+  base_urls:
+    - https://physionet-open.s3.amazonaws.com/ptb-xl/1.0.3/
+    - https://physionet.org/files/ptb-xl/1.0.3/
+  checksums_sha256: b7224b92b341511ec3ceb13dc6652079b2c36a06504bcb49506f157f51dc695d
+  workers: 16
+  attempts: 3
+audit:
+  workers: 8
+qc:
+  flat_std_mv: 0.001
+  extreme_abs_mv: 10.0
+  high_var_factor: 5.0
+  plateau_min_samples: 10
+filter:
+  type: bandpass
+  low_hz: 0.5
+  high_hz: 40.0
+  order: 3
+  zero_phase: true
+normalization:
+  scope: per_lead
+  fit_split: train
+  std_floor: 1.0e-6
