@@ -36,8 +36,10 @@ def _inputs(cfg: DataConfig, workers: int) -> dict:
     """Fingerprint the loaded configuration, raw CSVs and upstream tables."""
     return {
         "config_hash": data_config_hash(cfg, workers),
-        "raw_csv_sha256": {name: sha256_file(cfg.raw_dir / name) for name in (DATABASE_NAME, STATEMENTS_NAME)},
-        "upstream_sha256": {name: sha256_file(cfg.processed_dir / name) for name in (MASTER_NAME, AUDIT_NAME)},
+        "raw_csv_sha256": {
+            name: sha256_file(cfg.raw_dir / name) for name in (DATABASE_NAME, STATEMENTS_NAME)},
+        "upstream_sha256": {
+            name: sha256_file(cfg.processed_dir / name) for name in (MASTER_NAME, AUDIT_NAME)},
     }
 
 
@@ -193,7 +195,8 @@ def _cache_is_current(path: Path, inputs: dict) -> bool:
     names.update(f"norm_stats_{variant}.json" for variant in VARIANTS)
     try:
         files = manifest["files"]
-        return files.keys() == names and all(sha256_file(path.parent / name) == files[name]["sha256"] for name in names)
+        return files.keys() == names and all(
+            sha256_file(path.parent / name) == files[name]["sha256"] for name in names)
     except (KeyError, TypeError, AttributeError, OSError):
         return False
 
@@ -206,7 +209,8 @@ def build_arrays(cfg: DataConfig, *, force: bool = False, audit_workers: int = D
     try:
         lock.mkdir()
     except FileExistsError as exc:
-        raise ValueError(f"arrays: build lock exists at {lock}. Check for an active or interrupted build.") from exc
+        raise ValueError(
+            f"arrays: build lock exists at {lock}. Check for an active or interrupted build.") from exc
     try:
         inputs = _inputs(cfg, audit_workers)
         manifest_path = root / "manifest.json"

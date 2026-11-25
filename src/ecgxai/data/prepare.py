@@ -27,7 +27,8 @@ LOGGER = logging.getLogger(__name__)
 
 def _audit_workers(config_path: Path) -> int:
     """Read the audit-specific option alongside the existing data config schema."""
-    settings = yaml.safe_load(config_path.read_text(encoding="utf-8")).get("audit", {"workers": DEFAULT_WORKERS})
+    settings = yaml.safe_load(config_path.read_text(encoding="utf-8")).get(
+        "audit", {"workers": DEFAULT_WORKERS})
     workers = settings.get("workers") if isinstance(settings, dict) else None
     if type(workers) is not int or workers < 1:
         raise ValueError("audit.workers: expected a positive integer")
@@ -61,10 +62,12 @@ def main(argv: Sequence[str] | None = None, *, step: str | None = None) -> int:
     """Parse CLI options and run the pipeline or a single fixed step."""
     description = f"Run PTB-XL step: {step}" if step else "Prepare PTB-XL data in the requested step order."
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="data YAML (default: configs/data.yaml)")
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG,
+                        help="data YAML (default: configs/data.yaml)")
     if step is None:
         names = ",".join(STEPS)
-        parser.add_argument("--steps", default="all", help=f"all (default) or comma-separated steps ({names})")
+        parser.add_argument("--steps", default="all",
+                            help=f"all (default) or comma-separated steps ({names})")
     if step in (None, "download"):
         parser.add_argument("--source-dir", type=Path, help="copy verified files from a local PTB-XL source")
     if step in (None, "arrays"):

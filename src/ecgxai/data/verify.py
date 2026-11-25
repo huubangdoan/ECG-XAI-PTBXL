@@ -22,7 +22,8 @@ from ecgxai.data.splits import assert_patient_disjoint, split_artifact_names, sp
 from ecgxai.io_utils import atomic_write_json, data_config_hash, read_json, sha256_file
 
 LOGGER = logging.getLogger(__name__)
-CHECK_ERRORS = (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, EOFError, AssertionError)
+CHECK_ERRORS = (OSError, ValueError, TypeError, KeyError, AttributeError,
+                IndexError, EOFError, AssertionError)
 
 
 def _require(condition: bool, detail: str) -> None:
@@ -68,7 +69,8 @@ class _Dataset:
         """Read the split metadata in stored array order."""
         return {
             split: pd.read_csv(
-                self.root / split_artifact_names(split)["meta"], dtype=dict.fromkeys(QC_LEAD_COLUMNS, "string"),
+                self.root / split_artifact_names(split)["meta"],
+                dtype=dict.fromkeys(QC_LEAD_COLUMNS, "string"),
             )
             for split in SPLITS
         }
@@ -89,10 +91,13 @@ def _shapes_and_dtypes(data: _Dataset) -> str:
     for split, frame in data.frames.items():
         for key, name in split_artifact_names(split).items():
             if key == "meta":
-                _require(list(frame.shape) == data.manifest["files"][name]["shape"], f"{name}: manifest shape differs")
+                _require(list(frame.shape) == data.manifest["files"][name]["shape"],
+                         f"{name}: manifest shape differs")
                 continue
             array = data.array(split, key)
-            trailing = (len(data.cfg.superclasses),) if key == "y" else (len(data.cfg.leads), data.cfg.n_samples)
+            trailing = (len(data.cfg.superclasses),) if key == "y" else (
+                len(data.cfg.leads), data.cfg.n_samples
+            )
             dtype = np.dtype("uint8" if key == "y" else "float32")
             _require(array.shape == (len(frame), *trailing) and array.dtype == dtype,
                      f"{name}: expected {(len(frame), *trailing)} {dtype}, got {array.shape} {array.dtype}")
@@ -115,13 +120,15 @@ def _metadata_alignment(data: _Dataset) -> str:
     """Check row indices, source fields, labels and recorded QC in array order."""
     classes = list(data.cfg.superclasses)
     columns = list(split_meta_columns(data.cfg))
-    expected = data.master.merge(data.audit, on="ecg_id", validate="one_to_one").set_index("ecg_id", drop=False)
+    expected = data.master.merge(data.audit, on="ecg_id", validate="one_to_one").set_index(
+        "ecg_id", drop=False)
     for split, frame in data.frames.items():
         _require(list(frame.columns) == ["row_index", *columns], f"{split}: incorrect metadata columns")
         ids = frame["ecg_id"]
         _require(bool(ids.notna().all() and ids.is_unique and ids.is_monotonic_increasing),
                  f"{split}: ecg_id must be non-missing, unique and sorted")
-        _require(np.array_equal(frame["row_index"], np.arange(len(frame))), f"{split}: incorrect row_index order")
+        _require(np.array_equal(frame["row_index"], np.arange(len(frame))),
+                 f"{split}: incorrect row_index order")
         _require(np.array_equal(frame[classes].to_numpy(), data.array(split, "y")),
                  f"{split}: metadata labels are not aligned with y")
         actual_fields = frame[columns].copy()
@@ -135,7 +142,8 @@ def _metadata_alignment(data: _Dataset) -> str:
 def _configured_folds(data: _Dataset) -> str:
     """Check each published split contains only its configured folds."""
     for split, frame in data.frames.items():
-        _require(bool(frame["strat_fold"].isin(data.cfg.folds[split]).all()), f"{split}: unexpected strat_fold")
+        _require(bool(frame["strat_fold"].isin(data.cfg.folds[split]).all()),
+                 f"{split}: unexpected strat_fold")
     return "All stratification folds match the configuration"
 
 
@@ -152,7 +160,8 @@ def _file_hashes(data: _Dataset) -> str:
     names.update(f"norm_stats_{variant}.json" for variant in VARIANTS)
     upstream = data.manifest["upstream_sha256"]
     _require(entries.keys() == names, "manifest.json: incorrect set of output filenames")
-    _require(upstream.keys() == {MASTER_NAME, AUDIT_NAME}, "manifest.json: incorrect set of upstream filenames")
+    _require(upstream.keys() == {MASTER_NAME, AUDIT_NAME},
+             "manifest.json: incorrect set of upstream filenames")
     expected = {**{name: entries[name]["sha256"] for name in names}, **upstream}
     mismatched = [name for name, sha in sorted(expected.items()) if sha256_file(data.root / name) != sha]
     _require(not mismatched, f"SHA256 mismatch: {', '.join(mismatched)}")
@@ -161,8 +170,10 @@ def _file_hashes(data: _Dataset) -> str:
 
 def _config_hash(data: _Dataset, workers: int) -> str:
     """Compare the manifest to current configuration and dataset version."""
-    _require(data.manifest["config_hash"] == data_config_hash(data.cfg, workers), "manifest config hash mismatch")
-    _require(data.manifest["dataset_version"] == data.cfg.dataset_version, "manifest dataset_version mismatch")
+    _require(data.manifest["config_hash"] == data_config_hash(data.cfg, workers),
+             "manifest config hash mismatch")
+    _require(data.manifest["dataset_version"] == data.cfg.dataset_version,
+             "manifest dataset_version mismatch")
     return "Manifest configuration hash and dataset version match"
 
 
@@ -187,7 +198,8 @@ def _check_stats(data: _Dataset, variant: str) -> None:
     std = np.maximum(np.sqrt(variance), data.cfg.normalization["std_floor"])
     for key, expected_values in (("mean", mean), ("std", std)):
         values = np.asarray(stats[key], dtype=np.float64)
-        _require(values.shape == expected_values.shape and np.allclose(values, expected_values, atol=1e-4, rtol=0),
+        _require(values.shape == expected_values.shape and
+                 np.allclose(values, expected_values, atol=1e-4, rtol=0),
                  f"{name}: {key} differs from recomputed train statistics")
 
 
@@ -209,9 +221,11 @@ def _master_and_audit(data: _Dataset) -> str:
     actual = data.master[columns].copy()
     actual["exclusion_reason"] = actual["exclusion_reason"].astype("string").fillna("")
     _compare_rows(actual, expected[columns], "master metadata vs. the raw database")
-    _require(data.audit["ecg_id"].tolist() == expected["ecg_id"].tolist(), "audit coverage or ECG ID order mismatch")
+    _require(data.audit["ecg_id"].tolist() == expected["ecg_id"].tolist(),
+             "audit coverage or ECG ID order mismatch")
     _require(bool(data.audit["status"].isin(("ok", "excluded")).all()), "audit status must be ok or excluded")
-    _require(data.audit["reason"].eq("").equals(data.audit["status"].eq("ok")), "audit status/reason mismatch")
+    _require(data.audit["reason"].eq("").equals(data.audit["status"].eq("ok")),
+             "audit status/reason mismatch")
     return f"Master metadata and audit cover all {len(expected)} source ECGs"
 
 
@@ -250,7 +264,8 @@ def _included_counts(data: _Dataset) -> str:
         expected = data.included.loc[data.included["strat_fold"].isin(data.cfg.folds[split]), "ecg_id"]
         _require(rows["ecg_id"].tolist() == expected.sort_values().tolist(),
                  f"{split}: IDs/count differ from the audited, labeled source rows")
-    _require(_split_counts(data) == data.manifest["splits"], "manifest split counts or class positives differ")
+    _require(_split_counts(data) == data.manifest["splits"],
+             "manifest split counts or class positives differ")
     return f"All {len(data.included)} labeled ECGs that passed the audit are included exactly once"
 
 
@@ -263,7 +278,8 @@ def _raw_hashes(data: _Dataset) -> str:
     for name in (DATABASE_NAME, STATEMENTS_NAME):
         actual = sha256_file(raw / name)
         _require(actual == expected[name], f"{name}: SHA256 differs from {CHECKSUMS_NAME}")
-        _require(actual == data.manifest["raw_csv_sha256"][name], f"{name}: SHA256 differs from manifest.json")
+        _require(actual == data.manifest["raw_csv_sha256"][name],
+                 f"{name}: SHA256 differs from manifest.json")
     return "Raw CSV hashes match the pinned SHA256SUMS.txt and the manifest"
 
 
@@ -286,7 +302,8 @@ def verify_dataset(cfg: DataConfig, *, audit_workers: int = DEFAULT_WORKERS) -> 
         ("patient_disjoint", _patient_overlap), ("file_sha256", _file_hashes),
         ("manifest_config_hash", lambda data: _config_hash(data, audit_workers)),
         ("train_normalization", _normalization), ("master_and_audit_coverage", _master_and_audit),
-        ("excluded_records", _excluded_records), ("included_counts", _included_counts), ("raw_csv_sha256", _raw_hashes),
+        ("excluded_records", _excluded_records), ("included_counts", _included_counts),
+        ("raw_csv_sha256", _raw_hashes),
     )
     results = [_run_check(name, partial(function, data)) for name, function in checks]
     failed = sum(not entry["passed"] for entry in results)

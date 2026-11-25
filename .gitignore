@@ -112,10 +112,10 @@ data/external/*
 !data/external/.gitkeep
 
 # ------------------------------------------------------------------------------
-# 8. Checkpoints & Training Runs / Logs
+# 8. Run Artifacts & Training Logs
 # ------------------------------------------------------------------------------
-checkpoints/*
-!checkpoints/.gitkeep
+artifacts/*
+!artifacts/.gitkeep
 runs/
 wandb/
 logs/

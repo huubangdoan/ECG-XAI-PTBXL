@@ -1,167 +1,85 @@
-# Hướng Dẫn Đóng Góp Mã Nguồn (Contributing Guidelines)
+# Contributing
 
-Tài liệu này định nghĩa các quy tắc thiết kế mã nguồn, phong cách lập trình (coding style) và quy trình phối hợp nhóm nhằm đảm bảo codebase của dự án **Explainable Multi-Label ECG Classification** luôn **sạch, ngắn gọn, dễ đọc, dễ kiểm thử và dễ bảo trì** khi có lỗi phát sinh.
+This guide sets the branch model, the commit format and the coding rules for this repository. Read [README.md](README.md) for the pipeline and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the stage contracts.
 
-Mọi thành viên trong nhóm (Hữu Bằng, Đức Anh và các cộng tác viên) cần tuân thủ các quy tắc dưới đây.
+## Branch model
 
----
-
-## 1. Triết Lý Thiết Kế Code (Core Design Principles)
-
-1. **KISS (Keep It Simple, Stupid)**: Ưu tiên cách triển khai đơn giản, tường minh nhất. Tránh over-engineering, không tạo các lớp trừu tượng (classes/wrappers) phức tạp nếu chỉ cần một hàm độc lập (pure function).
-2. **DRY (Don't Repeat Yourself)**: Nếu một đoạn logic (như đọc tín hiệu, lọc dải, chuẩn hóa, tính metrics) xuất hiện từ **lần thứ 2**, hãy chuyển ngay thành một hàm dùng chung trong thư mục `src/ecgxai/` hoặc `data_analysis/src_analysis/`.
-3. **Single Responsibility Principle (SRP)**:
-   - Mỗi file chỉ đảm nhận một mảng trách nhiệm.
-   - Mỗi hàm chỉ thực hiện **một công việc duy nhất** và không nên dài quá **40–50 dòng**. Nếu hàm dài hơn, hãy phân rã thành các hàm phụ trợ (helper functions).
-4. **Tập trung cấu hình tại `configs/data.yaml` và `configs/train.yaml`**:
-   - **Tuyệt đối không hardcode** các giá trị: đường dẫn file, sampling rate (100 Hz), số lead (12), seed (42), learning rate, batch size, danh sách fold trong code logic.
-   - Mọi script và hàm phải nhận tham số từ config file hoặc CLI arguments (`argparse`).
-
----
-
-## 2. Quy Chuẩn Viết Code Python (Python Coding Standards)
-
-### A. Định danh & Đặt tên (Naming Conventions)
-- **Tên biến & hàm**: Dùng `snake_case` ngắn gọn, phản ánh rõ ý nghĩa (ví dụ: `load_ecg_signal_binary()`, `compute_multilabel_metrics()`).
-- **Tên lớp (Class)**: Dùng `PascalCase` (ví dụ: `ResNet1D`, `PTBXLDataset`).
-- **Tên hằng số**: Dùng `UPPER_SNAKE_CASE` (ví dụ: `SUPERCLASSES = ["NORM", "MI", "STTC", "CD", "HYP"]`).
-- **Tên file & thư mục**: Dùng chữ thường không dấu, không khoảng trắng, nối bằng dấu gạch dưới `_` (ví dụ: `labels.py`, `01_build_metadata.py`). Không đặt tên có dấu tiếng Việt hay khoảng trắng trong codebase (tránh `phúc EDA`, `data analysis`).
-
-### B. Bắt buộc Type Hinting & Docstring
-Mọi hàm và phương thức trong thư mục `src/ecgxai/` bắt buộc phải có chú thích kiểu dữ liệu (Type Hints) và Docstring giải thích định dạng Tensor:
-
-```python
-from typing import Dict, List, Optional, Tuple
-import numpy as np
-import torch
-
-def compute_attribution(
-    model: torch.nn.Module,
-    signal_tensor: torch.Tensor,
-    target_class_idx: int,
-    steps: int = 50,
-) -> np.ndarray:
-    """
-    Tính ma trận attribution của phương pháp Integrated Gradients.
-
-    Args:
-        model: Mô hình ResNet1D đã huấn luyện (chế độ eval).
-        signal_tensor: Tensor tín hiệu ECG đầu vào hình dạng (1, 12, 1000).
-        target_class_idx: Chỉ số class cần giải thích (0 đến 4).
-        steps: Số bước Riemann approximation.
-
-    Returns:
-        np.ndarray: Ma trận attribution có kích thước (12, 1000).
-    """
-    # Logic code...
+```mermaid
+gitGraph
+    commit id: "initial"
+    branch develop
+    checkout develop
+    commit id: "base"
+    branch "fix/example"
+    checkout "fix/example"
+    commit id: "fix with test"
+    checkout develop
+    merge "fix/example"
 ```
 
----
+- `main` is protected. Do not push to it directly.
+- `develop` is the base branch for all work.
+- Create a branch from `develop` with one of these prefixes:
+  - `feat/<topic>` for a new feature or stage.
+  - `fix/<topic>` for a bug fix.
+  - `docs/<topic>` for documentation only.
+- Open the pull request into `develop`. CI must pass before the merge.
+- Keep one topic per branch. Use short lowercase topics with hyphens, for example `feat/occlusion-report`.
 
-## 3. Quy Tắc Bất Biến Về Dữ Liệu & Học Sâu ECG (Domain Invariants)
+The branch model is decision D6 in [docs/DATA_DECISIONS.md](docs/DATA_DECISIONS.md).
 
-Để tránh các sai sót phổ biến trong nghiên cứu y sinh và học sâu ECG, bắt buộc tuân thủ 6 nguyên tắc sau:
+## Commit messages
 
-### Rule 1: Chống rò rỉ dữ liệu (Strictly No Data Leakage)
-- Mọi phép tính thống kê chuẩn hóa (mean, std cho Z-score) hoặc phương sai **chỉ được tính trên tập Huấn luyện (Train folds 1–8)**.
-- Khi tiền xử lý cho Val (fold 9) và Test (fold 10), chỉ áp dụng các tham số đã tính từ train (lưu tại `norm_stats_<variant>.json`). Tuyệt đối không tính mean/std trên toàn bộ tập dữ liệu trước khi split.
+Use Conventional Commits: `<type>: <summary>`. Write the summary in the imperative mood and keep it under about 72 characters.
 
-### Rule 2: Quy chuẩn kích thước Tensor (Shape Contract)
-- **Đầu vào mô hình 1D-CNN**: Định dạng channels-first `(Batch, Channels, Length)` tương ứng `(N, 12, 1000)`.
-- **Thứ tự 12 chuyển đạo chuẩn**:
-  `["I", "II", "III", "AVR", "AVL", "AVF", "V1", "V2", "V3", "V4", "V5", "V6"]`.
-  Không được đảo lộn thứ tự lead khi chuẩn bị dữ liệu.
+| Type | Use |
+| --- | --- |
+| `feat` | New behavior |
+| `fix` | Bug fix |
+| `docs` | Documentation only |
+| `test` | Tests only |
+| `refactor` | Code change with no behavior change |
+| `chore` | Build, CI or tooling |
 
-### Rule 3: Quy chuẩn nhãn đa nhãn (Multi-Label Contract)
-- 5 diagnostic superclasses theo đúng thứ tự: `["NORM", "MI", "STTC", "CD", "HYP"]`.
-- Mô hình xuất ra **5 raw logits** (không dùng softmax ở tầng cuối).
-- Loss function: `torch.nn.BCEWithLogitsLoss()`.
-- Activation khi suy luận xác suất và tính XAI: `torch.sigmoid()`.
+Examples:
 
-### Rule 4: Tính tái lập (Reproducibility)
-- Trước khi thực hiện bất kỳ bước huấn luyện hoặc xáo trộn dữ liệu nào, luôn gọi hàm `set_seed(seed)` từ `ecgxai.utils.seed`.
+- `feat: add per-class thresholds to stage 06`
+- `fix: reject a stale attribution index in stage 08`
+- `docs: describe the run directory layout`
 
-### Rule 5: Bảo toàn bản sao dữ liệu thô (Raw Signal Preservation)
-- Luôn giữ bản sao dữ liệu chưa chuẩn hóa (`_raw.npy`) để phục vụ kiểm thử độ bền bỉ (Robustness Analysis) với các loại nhiễu mô phỏng (Static, Burst, Baseline Drift).
+## Pull request checklist
 
----
+Check every item before you ask for a review:
 
-## 4. Quy Chuẩn Làm Việc Với Jupyter Notebooks (Luôn Tái Sử Dụng Hàm Từ `ecgxai`)
+- [ ] `ruff check .` passes.
+- [ ] `python -m pytest -q` passes.
+- [ ] The pull request commits no data and no artifacts: nothing from `data/raw/`, `data/processed/`, `data/interim/` or `artifacts/`, and no `.npy`, `.pt`, `.dat` or `.hea` files.
+- [ ] Docs are updated in the same pull request as the code: `README.md`, `docs/ARCHITECTURE.md` and, for a data change, `docs/DATA_DECISIONS.md`.
+- [ ] No notebook in the pull request has outputs larger than 5 MB.
 
-Phân hệ `data_analysis/` phục vụ nhiệm vụ của Person A (Hữu Bằng) và Person B (Đức Anh). Để tránh trùng lặp code và bảo đảm dễ cập nhật/bảo trì:
+## Coding standards
 
-### A. Nguyên tắc vàng: Tuyệt đối không viết lại logic đã có trong `src/ecgxai/`
-- **Không copy-paste code**: Tuyệt đối không tự viết lại hàm tính Z-score, hàm lọc bandpass, hàm map nhãn hay khởi tạo mô hình trực tiếp trong notebook.
-- **Tập trung vào EDA**: Notebook chỉ đảm nhận vai trò hiển thị trực quan (visualize), vẽ biểu đồ, tính toán thống kê và trình bày nhận xét. Toàn bộ logic xử lý dữ liệu nặng phải được gọi từ module `ecgxai`.
-- **Dễ bảo trì**: Khi cần sửa logic (ví dụ thay đổi ngưỡng likelihood hoặc công thức chuẩn hóa), chỉ cần sửa một lần duy nhất tại `src/ecgxai/`, tất cả các notebook và script huấn luyện sẽ tự động đồng bộ theo.
+- **Source layout.** Package code lives in `src/ecgxai/`. Each script in `scripts/` only calls a `main()` function from the package; argument parsing lives in the package.
+- **Type hints and docstrings.** Every function in `src/ecgxai/` has type hints and a docstring. A docstring that describes an array states its shape and dtype, for example `(N, 12, 1000)` `float32`.
+- **Tests first for logic.** Write the test that defines the behavior, see it fail, then write the code. Reproduce a bug with a failing test before you fix it. Tests must run offline with synthetic data; see `tests/conftest.py`.
+- **Config-driven values.** Read paths, sampling rate, folds, seeds and hyperparameters from `configs/data.yaml`, `configs/train.yaml` or `configs/explain.yaml`. Do not hard-code them in logic.
+- **No hard-coded class or lead lists.** Import `SUPERCLASSES` and `LEADS` from `ecgxai.config`. Do not write the class or lead names again in code.
+- **Seeds.** Call `set_seed()` from `ecgxai.utils.seed` before training or any shuffle.
+- **Atomic outputs.** Write artifacts with the helpers in `ecgxai.io_utils` (`atomic_write_json()`, `atomic_write_csv()`, `atomic_write_bytes()`).
+- **Run paths.** Get every stage 05-09 path from `ecgxai.artifacts.RunPaths`. Do not build run paths by hand.
+- **Style.** Follow the ruff settings in `pyproject.toml`. Use snake case for functions and variables, Pascal case for classes and upper snake case for constants. Use lowercase ASCII file names without spaces.
 
-### B. Giữ Notebook sạch trước khi commit Git
-- Trước khi commit hoặc push code lên Git, luôn chọn **Kernel -> Restart & Run All** để đảm bảo notebook chạy từ đầu đến cuối không lỗi và không phụ thuộc vào trạng thái biến cục bộ cũ.
-- Xóa bớt các output in log quá dài (vd: in danh sách hàng nghìn file) để tránh làm phình dung lượng file `.ipynb`.
+## Data rules
 
----
+- Never commit data. `.gitignore` excludes `data/raw/`, `data/processed/`, `data/interim/`, `artifacts/` and binary array and checkpoint files.
+- Never tune on test. Select thresholds, hyperparameters and checkpoints on val. Use test only for the final report.
+- Fit every statistic (normalization, imputation, thresholds) on the split that the contract names: train for normalization, val for thresholds.
+- Do not change a processed dataset in place. A changed data decision gets a new decision record and a new `ptbxl_100hz_vN` directory. See "How to change a contract" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## 5. Quản Lý Môi Trường & Tránh Xung Đột Gói (Environment & Requirements)
+## Notebook rules
 
-Dự án cung cấp file [`requirements.txt`](requirements.txt) với các phiên bản được ghim (pinned) để tránh conflict giữa các thư viện y sinh:
-
-1. **Lưu ý xung đột Pandas & WFDB/Mlxtend**:
-   - Sử dụng `pandas >= 2.1.0, < 3.0.0` để tương thích hoàn toàn với định dạng chuỗi của `wfdb` và `mlxtend`. Tránh dùng `pandas >= 3.0.0` do kiểu dữ liệu `ArrowStringArray` mặc định gây lỗi `TypeError: unhashable type`.
-2. **Cài đặt môi trường ảo sạch**:
-   ```bash
-   # Tạo môi trường ảo với Python 3.10 hoặc 3.11
-   python -m venv .venv
-   source .venv/bin/activate  # Trên Linux/macOS
-   # Hoặc trên Windows PowerShell:
-   .venv\Scripts\Activate.ps1
-
-   # Cài đặt toàn bộ thư viện đúng phiên bản
-   pip install --upgrade pip
-   pip install -r requirements.txt
-   pip install -e .
-   ```
-3. **Khi cài thêm thư viện mới**:
-   - Thảo luận trước với nhóm nếu thư viện có thể làm nâng version của các gói nền tảng (Torch, NumPy, Pandas).
-   - Sau khi cài đặt, cập nhật lại vào `requirements.txt` kèm theo phiên bản chặn trên/chặn dưới.
-
----
-
-## 6. Quy Trình Git & Quản Lý Nhánh (Git & Collaboration Workflow)
-
-### A. Không commit dữ liệu lớn (Enforced by `.gitignore`)
-- Tuyệt đối **không commit** các file: `.npy`, `.dat`, `.hea`, `.zip`, `.pt`, `.pth`.
-- Dữ liệu thô và tensors đã được tự động bỏ qua trong [`.gitignore`](.gitignore).
-
-### B. Quy tắc đặt tên nhánh (Branch Naming)
-Tạo nhánh mới từ `develop` theo cấu trúc:
-- `feat/a1-master-table`: Thêm tính năng/nhiệm vụ mới của Track A.
-- `feat/b5-preprocessing`: Thêm tính năng/nhiệm vụ mới của Track B.
-- `fix/leakage-bug`: Sửa lỗi.
-- `refactor/clean-resnet`: Tối ưu, làm sạch mã nguồn.
-- `docs/update-eda-report`: Cập nhật tài liệu hoặc báo cáo.
-
-### C. Quy chuẩn Commit Message (Conventional Commits)
-Thông điệp commit phải ngắn gọn, nêu rõ mục đích:
-- `feat: add label mapper for 5 diagnostic superclasses`
-- `fix: resolve data leakage in z-score normalization`
-- `docs: update research report and task distribution`
-- `refactor: simplify resnet1d block implementation`
-
----
-
-## 7. Gỡ Lỗi & Bảo Trì Khi Có Sự Cố (Debugging & Maintenance Protocol)
-
-Khi phát hiện lỗi sai trong quá trình thực nghiệm:
-1. **Tìm nguyên nhân ở tầng gốc**:
-   - Nếu nhãn bị sai lệch: sửa tại [`src/ecgxai/data/labels.py`](src/ecgxai/data/labels.py).
-   - Nếu tín hiệu bị lỗi: sửa tại hàm nạp/lọc trong package `ecgxai.data` (bước chuẩn bị mảng tín hiệu).
-   - **Không** viết mã "chữa cháy" tạm thời ở script hạ nguồn hoặc trong notebook.
-2. **Chạy lại pipeline kiểm thử theo thứ tự**:
-   ```bash
-   # 1. Chạy lại bước dựng bảng metadata
-   python scripts/01_build_metadata.py --config configs/data.yaml
-
-   # 2. Kiểm tra lại DataLoader sau khi có mảng dữ liệu
-   python -c "from ecgxai.config import load_config; from ecgxai.data.dataset import get_dataloaders; get_dataloaders(load_config('configs/data.yaml').processed_dir)"
-   ```
-3. **Cập nhật tài liệu**: Nếu thay đổi cấu trúc dữ liệu hoặc siêu tham số, phải đồng bộ cập nhật vào `configs/data.yaml` hoặc `configs/train.yaml` và `README.md`.
+- Name notebooks `notebooks/<NN>_<topic>.ipynb` with a two-digit number, for example `notebooks/01_metadata_eda.ipynb`.
+- Write notebooks in English.
+- Import logic from `ecgxai`. Do not copy label mapping, filtering, normalization or model code into a notebook.
+- Before you commit, restart the kernel and run all cells. Remove long printed logs.
+- Put findings in [docs/eda/EDA_FINDINGS.md](docs/eda/EDA_FINDINGS.md) and the planned analysis tasks in [docs/ROADMAP.md](docs/ROADMAP.md).

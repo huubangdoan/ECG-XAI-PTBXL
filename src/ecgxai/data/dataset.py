@@ -13,6 +13,7 @@ from ecgxai.config import SPLITS, DataConfig, load_config
 from ecgxai.data.normalize import VARIANTS, apply_stats
 from ecgxai.data.splits import split_artifact_names
 from ecgxai.io_utils import read_json
+from ecgxai.training.config import validate_seed
 from ecgxai.utils.seed import set_seed
 
 TRAIN_CONFIG = Path(__file__).resolve().parents[3] / "configs" / "train.yaml"
@@ -35,7 +36,8 @@ class PTBXLDataset(Dataset):
         self._signal_path = root / names[variant]
         self._label_path = root / names["y"]
         self._stats = read_json(root / f"norm_stats_{variant}.json") if normalize else None
-        self._ids = pd.read_csv(root / names["meta"], usecols=["ecg_id"])["ecg_id"].to_numpy() if return_ids else None
+        self._ids = pd.read_csv(
+            root / names["meta"], usecols=["ecg_id"])["ecg_id"].to_numpy() if return_ids else None
         self._size = len(self._signals)
         if len(self._labels) != self._size or (self._ids is not None and len(self._ids) != self._size):
             raise ValueError(f"{split}: waveform, label and ECG ID counts must agree")
@@ -61,7 +63,9 @@ class PTBXLDataset(Dataset):
         """Return the number of ECGs in this split."""
         return self._size
 
-    def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor] | tuple[torch.Tensor, torch.Tensor, int]:
+    def __getitem__(
+        self, idx: int,
+    ) -> tuple[torch.Tensor, torch.Tensor] | tuple[torch.Tensor, torch.Tensor, int]:
         """Return float32 (leads, samples) and (classes,) tensors, optionally with ECG ID."""
         signal = self._signals[idx]
         x = apply_stats(signal, self._stats) if self._stats is not None else signal.astype(np.float32)
@@ -75,9 +79,7 @@ def _training_seed(path: Path) -> int:
     config = yaml.safe_load(path.read_text(encoding="utf-8"))
     settings = config.get("training") if isinstance(config, dict) else None
     seed = settings.get("seed") if isinstance(settings, dict) else None
-    if type(seed) is not int or not 0 <= seed < 2**32:
-        raise ValueError(f"{path}: training.seed: expected an integer from 0 to {2**32 - 1}")
-    return seed
+    return validate_seed(seed, f"{path}: training.seed")
 
 
 def get_dataloaders(
@@ -91,8 +93,14 @@ def get_dataloaders(
         path = Path(cfg_path_or_cfg).resolve()
         cfg = load_config(path)
         train_config = path.with_name(TRAIN_CONFIG.name)
-    seed = _training_seed(train_config)
-    set_seed(seed)
+    return build_dataloaders(cfg, batch_size, num_workers, variant, _training_seed(train_config))
+
+
+def build_dataloaders(
+    cfg: DataConfig, batch_size: int, num_workers: int, variant: str, seed: int,
+) -> tuple[DataLoader, DataLoader, DataLoader]:
+    """Build train, val and test loaders using the caller's seed for the training shuffle."""
+    set_seed(validate_seed(seed, "seed"))
     datasets = [PTBXLDataset(cfg.processed_dir, split, variant) for split in SPLITS]
     train, val, test = datasets
     return (

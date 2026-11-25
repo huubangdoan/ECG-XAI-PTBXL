@@ -1,112 +1,405 @@
-# Phân loại ECG đa nhãn có giải thích
+# Explainable Multi-Label ECG Classification
 
-Dự án dùng PTB-XL 1.0.3 ở 100 Hz để phân loại ECG 12 chuyển đạo vào năm nhóm `NORM`, `MI`, `STTC`, `CD`, `HYP`. Mỗi ECG có thể thuộc nhiều nhóm. Đầu vào mô hình có kích thước `12 × 1000`. Nhóm sẽ huấn luyện ResNet1D và dùng Integrated Gradients để giải thích dự đoán ở giai đoạn sau.
+This project classifies 12-lead ECGs from PTB-XL 1.0.3 into five diagnostic superclasses: `NORM`, `MI`, `STTC`, `CD` and `HYP`. One ECG can belong to more than one class, so the task is multi-label. The model input is the 100 Hz signal, one `float32` array of shape `12 x 1000` (12 leads, 10 seconds) per ECG. A one-dimensional residual network (`ResNet1D`) predicts five logits. Integrated Gradients attributes each class logit to leads and time samples, and an occlusion test checks the attributions. The scope and research questions are in [docs/PROJECT_PROPOSAL.md](docs/PROJECT_PROPOSAL.md).
 
-## Cấu trúc thư mục
+## Status
+
+| Stage | Name | Status |
+| --- | --- | --- |
+| 00 | Download and verify PTB-XL | Done, verified on the full dataset |
+| 01 | Build metadata and labels | Done, verified on the full dataset |
+| 02 | Audit signals | Done, verified on the full dataset |
+| 03 | Build arrays | Done, verified on the full dataset |
+| 04 | Verify dataset | Done, verified on the full dataset |
+| 05 | Train | Implemented and unit-tested; not yet run on real data |
+| 06 | Evaluate | Implemented and unit-tested; not yet run on real data |
+| 07 | Explain (Integrated Gradients) | Implemented and unit-tested; not yet run on real data |
+| 08 | Verify explanations (occlusion) | Implemented and unit-tested; not yet run on real data |
+| 09 | Error analysis | Implemented and unit-tested; not yet run on real data |
+| app | Interactive viewer | Planned (PROJECT_PROPOSAL step 7); not implemented yet |
+
+The repository has no model results yet. The app has no code, command, configuration or output.
+
+## Pipeline overview
+
+```mermaid
+flowchart LR
+    src["PhysioNet PTB-XL 1.0.3"]
+    subgraph data ["Data"]
+        s00["00 download"] --> s01["01 metadata"] --> s02["02 audit"] --> s03["03 arrays"] --> s04["04 verify"]
+    end
+    subgraph model ["Model"]
+        s05["05 train"] --> s06["06 evaluate"]
+    end
+    subgraph xai ["Explainability"]
+        s07["07 explain"] --> s08["08 verify explanations"]
+    end
+    subgraph delivery ["Delivery"]
+        s09["09 error analysis"] --> report["Final report"]
+        app["App (planned)"]
+    end
+    src --> s00
+    s04 --> s05
+    s05 --> s07
+    s06 --> s08
+    s06 --> s09
+    s08 --> report
+    s07 -.-> app
+    s06 -.-> app
+    classDef planned stroke-dasharray: 5 5
+    class app planned
+```
+
+Stage 07 needs only the stage 05 checkpoint. Stage 08 needs the stage 06 thresholds and the stage 07 attributions. Stage 09 needs the stage 06 thresholds and predictions. The dashed node and dashed arrows show the planned app.
+
+## Repository layout
 
 ```text
 .
-├── configs/                 # data.yaml và train.yaml
+├── .github/workflows/ci.yml       # CI: ruff and pytest on Python 3.10 and 3.12
+├── configs/
+│   ├── data.yaml                  # Data pipeline settings (stages 00-04)
+│   ├── train.yaml                 # Model and training settings (stage 05)
+│   └── explain.yaml               # Attribution and occlusion settings (stages 07-08)
 ├── data/
-│   ├── raw/                 # Bản PTB-XL gốc đã đối chiếu SHA256
-│   ├── interim/             # Dữ liệu trung gian
-│   └── processed/           # Bảng metadata và đầu ra xử lý
-├── data_analysis/           # Notebook, hình và báo cáo EDA
-├── docs/                    # Báo cáo, tài liệu tham khảo và quyết định dữ liệu
-├── scripts/                 # CLI cho từng bước
+│   ├── raw/                       # Verified PTB-XL source files (local only, ignored by Git)
+│   ├── interim/                   # Local scratch files (ignored by Git)
+│   └── processed/                 # Versioned model-ready datasets (local only, ignored by Git)
+├── artifacts/
+│   └── runs/                      # One directory per stage 05 run (local only, ignored by Git)
+├── docs/
+│   ├── ARCHITECTURE.md            # Stage contracts, run layout and frozen rules
+│   ├── DATA_DECISIONS.md          # Approved data decisions D1-D7
+│   ├── PROJECT_PROPOSAL.md        # Research proposal and implementation plan
+│   ├── ROADMAP.md                 # Track A and Track B analysis tasks
+│   ├── eda/                       # EDA findings, figures and data preparation notes
+│   └── references/                # PTB-XL benchmark report and papers
+├── notebooks/                     # Numbered EDA notebooks
+├── scripts/                       # One command-line script per stage
 ├── src/ecgxai/
-│   ├── data/                # Chuẩn bị, xác minh và nạp dữ liệu ECG
-│   ├── evaluation/         # Metrics
-│   ├── explainability/     # XAI
-│   ├── models/             # Mô hình
-│   └── utils/              # Tiện ích
-├── tests/                   # Bộ kiểm thử offline
-└── checkpoints/             # Trọng số huấn luyện cục bộ
+│   ├── config.py                  # Data config schema, LEADS, SUPERCLASSES, SPLITS
+│   ├── artifacts.py               # Run directory and artifact paths (stages 05-09)
+│   ├── io_utils.py                # SHA256, atomic writes and config hashing
+│   ├── data/                      # Stages 00-04 and the PyTorch dataset
+│   ├── models/                    # ResNet1D and the model registry
+│   ├── training/                  # Stage 05 config, trainer and command line
+│   ├── evaluation/                # Stages 06 and 09: metrics, thresholds, error analysis
+│   ├── explainability/            # Stages 07 and 08: Integrated Gradients and occlusion
+│   ├── visualization/             # ECG attribution heatmaps
+│   └── utils/                     # Random seed helper
+├── tests/                         # Offline pytest suite with synthetic data
+├── CONTRIBUTING.md                # Branch model, commits and coding rules
+├── pyproject.toml                 # Package metadata, extras, ruff and pytest settings
+└── requirements.txt               # Installs the package with all extras
 ```
 
-## Bắt đầu
+## Quick start
 
-Từ thư mục gốc repository, dùng Python 3.10 trở lên.
+Use Python 3.10 or newer. Run every command from the repository root.
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-python -m pip install -r requirements-data.txt
-python -m pip install -e .
-python -m ecgxai.data.prepare --config configs/data.yaml
+python -m pip install -e ".[dev]"
+python scripts/prepare_data.py --config configs/data.yaml
 ```
 
-Lệnh cuối chạy các bước `download,metadata,audit,arrays,verify` theo thứ tự. Trên Linux hoặc macOS, kích hoạt môi trường bằng `source .venv/bin/activate`. Nếu có bản PTB-XL cục bộ, thêm `--source-dir` với thư mục chứa `SHA256SUMS.txt` và `records100/` để sao chép và xác minh offline.
+On Linux or macOS, activate the environment with `source .venv/bin/activate`.
 
-Khi đổi cấu hình hoặc CSV nguồn, chạy lại cả quy trình với `--force`. Bước `03` bỏ qua việc dựng lại nếu cấu hình, nguồn và đầu ra còn khớp SHA256. Có thể chạy riêng từng bước khi các đầu vào tương ứng đã sẵn sàng.
+- `pip install -e ".[dev]"` installs the data pipeline dependencies plus pytest and ruff. This is enough for stages 00-04.
+- `pip install -e ".[all]"` installs everything: PyTorch, Captum, Matplotlib, the notebook tools and the test tools. Stages 05-09, the DataLoader and the full test suite need it (or at least `.[xai]`).
+- `scripts/prepare_data.py` runs `download,metadata,audit,arrays,verify` in this order. Use `--steps` to run a subset, for example `--steps arrays,verify`.
+- If you already have a PTB-XL 1.0.3 copy, add `--source-dir <dir>`. The directory must hold the PTB-XL 1.0.3 layout: `SHA256SUMS.txt`, the metadata files and `records100/`. The step then copies and verifies the files with no network access.
 
-```powershell
-python scripts/00_download_data.py --config configs/data.yaml
-python scripts/01_build_metadata.py --config configs/data.yaml
-python scripts/02_audit_signals.py --config configs/data.yaml
-python scripts/03_build_arrays.py --config configs/data.yaml
-python scripts/04_verify_dataset.py --config configs/data.yaml
-```
-
-Cài PyTorch để dùng Dataset và chạy toàn bộ bộ kiểm thử offline. Các bước chuẩn bị `00`–`04` chỉ cần `requirements-data.txt`.
-
-```powershell
-python -m pip install -r requirements-dev.txt
-python -m pip install torch
-python -m pytest -q
-ruff check src tests scripts
-```
-
-## Đầu ra dữ liệu
-
-Các đầu ra từ bước `01` đến `04` nằm trong `processed_dir`, mặc định là `data/processed/ptbxl_100hz_v1/`.
-
-| Bước | Đầu ra | Hợp đồng |
-| --- | --- | --- |
-| `00` / `download` | `data/raw/ptb-xl-1.0.3/` | Manifest có SHA256 cố định. Metadata và `records100/` được xác minh từng file. Lần chạy lại giữ các file có SHA256 đúng. |
-| `01` / `metadata` | `data/processed/ptbxl_100hz_v1/master_metadata.csv` | 21.799 hàng trên bản chính thức, một hàng mỗi `ecg_id`, sắp xếp theo ID. Có năm cột nhãn 0/1, tập dữ liệu, trạng thái được sử dụng và cờ chú thích. |
-| `01` / `metadata` | `data/processed/ptbxl_100hz_v1/label_report.json` | Số ECG, số bệnh nhân, số ECG thiếu nhóm hoặc có nhiều nhóm, số dương theo nhóm và tập, số dương ở ngưỡng báo cáo, 20 tổ hợp phổ biến nhất và số ECG mỗi tập. |
-| `02` / `audit` | `qc_report.csv` | Một hàng mỗi ECG theo thứ tự `ecg_id`, kể cả ECG thiếu nhãn. Có trạng thái `ok` hoặc `excluded`, lý do loại và các cờ chất lượng. |
-| `03` / `arrays` | `{split}_X_raw.npy`, `{split}_X_filt.npy` | Mảng `float32 (N, 12, 1000)` theo thứ tự chuyển đạo trong cấu hình, lưu đơn vị mV. `raw` giữ nguyên waveform và `filt` áp dụng Butterworth zero-phase. |
-| `03` / `arrays` | `{split}_y.npy`, `{split}_meta.csv` | Nhãn `uint8 (N, 5)` theo thứ tự `NORM, MI, STTC, CD, HYP`. `row_index` của metadata là chỉ số hàng trong các mảng cùng tập, theo thứ tự `ecg_id`. |
-| `03` / `arrays` | `norm_stats_raw.json`, `norm_stats_filt.json`, `manifest.json` | Mean/std theo chuyển đạo từ train, SHA256 của cấu hình, nguồn và đầu ra, số ECG và số nhãn dương. |
-| `04` / `verify` | `verify_report.json`, `DATASET_CARD.md` | Kết quả từng kiểm tra độc lập và thẻ dữ liệu tiếng Việt. Lệnh trả mã khác 0 nếu có kiểm tra thất bại. |
-
-Bước `03` đưa vào mảng các ECG có `included=True` từ bước `01` và `status=ok` từ bước `02`. Các tập lấy theo `strat_fold`, gồm train 1–8, validation 9 và test 10. Mỗi bệnh nhân chỉ xuất hiện trong một tập.
+Load the processed data:
 
 ```python
 from ecgxai.data.dataset import get_dataloaders
 
 train, val, test = get_dataloaders("configs/data.yaml", batch_size=64, variant="raw")
 x, y = next(iter(train))
+print(x.shape, x.dtype, y.shape)  # torch.Size([64, 12, 1000]) torch.float32 torch.Size([64, 5])
 ```
 
-Dataset đọc mảng bằng memory map và áp dụng z-score theo từng chuyển đạo khi lấy mẫu. Mỗi batch chứa tín hiệu `float32 (B, 12, 1000)` và nhãn `float32 (B, 5)`.
+`get_dataloaders()` reads `training.seed` from `configs/train.yaml` and shuffles only the train loader.
 
-## Quyết định đã duyệt
+## Data pipeline
 
-| Mã | Quyết định |
+All outputs of steps 01-04 go to `processed_dir`, which is `data/processed/ptbxl_100hz_v1/` by default. Each step has its own script. All scripts accept `--config`.
+
+| Step | Script | Module | Inputs | Outputs |
+| --- | --- | --- | --- | --- |
+| 00 download | `scripts/00_download_data.py` | `ecgxai.data.download` | PhysioNet URLs in `download.base_urls`, or `--source-dir` | `data/raw/ptb-xl-1.0.3/`: `SHA256SUMS.txt`, `ptbxl_database.csv`, `scp_statements.csv`, `LICENSE.txt`, `RECORDS`, `example_physionet.py`, `records100/` |
+| 01 metadata | `scripts/01_build_metadata.py` | `ecgxai.data.metadata`, `ecgxai.data.labels` | `SHA256SUMS.txt`, `ptbxl_database.csv`, `scp_statements.csv` | `master_metadata.csv`, `label_report.json` |
+| 02 audit | `scripts/02_audit_signals.py` | `ecgxai.data.audit`, `ecgxai.data.signals`, `ecgxai.data.qc` | `master_metadata.csv`, `records100/` | `qc_report.csv` |
+| 03 arrays | `scripts/03_build_arrays.py` | `ecgxai.data.arrays`, `ecgxai.data.filters`, `ecgxai.data.normalize`, `ecgxai.data.splits` | `master_metadata.csv`, `qc_report.csv`, `records100/`, raw CSVs | `<split>_X_raw.npy`, `<split>_X_filt.npy`, `<split>_y.npy`, `<split>_meta.csv`, `norm_stats_raw.json`, `norm_stats_filt.json`, `manifest.json` |
+| 04 verify | `scripts/04_verify_dataset.py` | `ecgxai.data.verify`, `ecgxai.data.dataset_card` | All step 01-03 outputs, raw CSVs | `verify_report.json`, `DATASET_CARD.md` |
+
+Step behavior:
+
+- Step 00 downloads `SHA256SUMS.txt`, checks it against `download.checksums_sha256`, and then fetches each selected file and checks its SHA256. A rerun keeps files whose SHA256 is already correct.
+- Step 01 checks the SHA256 of both CSVs before it reads them. It keeps every `ecg_id`. Records without a diagnostic superclass get `included=False` and `exclusion_reason=no_superclass` (decision D2).
+- Step 02 reads every waveform with WFDB. It excludes a waveform only when it cannot be read, breaks the header contract or holds NaN/inf (D4). It flags flat, extreme, plateau and high-variance leads but keeps them.
+- Step 03 puts a record into the arrays only if `included=True` and `status=ok`. It checks that no patient is in two splits. If `manifest.json` matches the current inputs, the step does nothing. If the data configuration or a raw CSV changed, the step stops; rerun it with `--force`.
+- Step 04 runs 12 independent checks and returns a non-zero exit code if one fails. The dataset card is written in Vietnamese by the current code.
+
+```mermaid
+flowchart TD
+    raw["data/raw/ptb-xl-1.0.3"]
+    master["master_metadata.csv"]
+    labels["label_report.json"]
+    qc["qc_report.csv"]
+    arrays["split arrays: X_raw, X_filt, y, meta"]
+    stats["norm_stats_raw.json and norm_stats_filt.json"]
+    manifest["manifest.json"]
+    verify["verify_report.json and DATASET_CARD.md"]
+    raw -- "01 metadata" --> master
+    raw -- "01 metadata" --> labels
+    master -- "02 audit" --> qc
+    master -- "03 arrays" --> arrays
+    qc -- "03 arrays" --> arrays
+    arrays -- "03 arrays" --> stats
+    arrays -- "03 arrays" --> manifest
+    stats -- "03 arrays" --> manifest
+    manifest -- "04 verify" --> verify
+```
+
+## Dataset facts
+
+These counts come from the verified full build of `data/processed/ptbxl_100hz_v1/`.
+
+| Fact | Value |
 | --- | --- |
-| D1 | Một nhóm dương khi có mã SCP chẩn đoán thuộc nhóm đó, kể cả likelihood bằng 0. Ngưỡng 30 chỉ dùng để báo cáo. |
-| D2 | Giữ ECG thiếu nhóm trong bảng chính với `included=False` và `exclusion_reason=no_superclass`. |
-| D3 | Dùng tín hiệu mV chưa lọc làm đầu vào chính. Tạo biến thể Butterworth 0,5–40 Hz bậc 3, zero-phase, để đối chiếu. Lưu cả hai ở mV và chuẩn hóa z-score theo từng lead lúc nạp. |
-| D4 | Loại waveform khi không đọc được, sai hợp đồng header WFDB hoặc có NaN/inf. Các dấu hiệu lead phẳng, biên độ cực đoan, clipping và phương sai cao được ghi cờ. |
-| D5 | Tính 12 mean và 12 std từ train folds 1–8 cho mỗi biến thể, lưu trong `norm_stats_<variant>.json` và dùng lại cho validation và test. |
-| D6 | Tạo nhánh `feat/...`, `fix/...`, `docs/...` từ `develop`, có gốc tại `origin/main` commit `1fb553f`. |
+| Records in PTB-XL 1.0.3 | 21,799 |
+| Patients | 18,869 |
+| Records without a diagnostic superclass (kept in `master_metadata.csv`, excluded from the arrays) | 411 |
+| Records excluded by the signal audit | 0 |
+| Records with at least one QC flag (flagged, not excluded) | 683 |
+| Train (folds 1-8) | 17,084 records |
+| Validation (fold 9) | 2,146 records |
+| Test (fold 10) | 2,158 records |
+| Class positives: `NORM` / `MI` / `STTC` / `CD` / `HYP` | 9,514 / 5,469 / 5,235 / 4,898 / 2,649 |
 
-Xem lý do và nguồn của từng quyết định trong [DATA_DECISIONS.md](docs/DATA_DECISIONS.md).
+The class positives add up to more than the record count because one ECG can have several classes. The data analysis is in [docs/eda/EDA_FINDINGS.md](docs/eda/EDA_FINDINGS.md).
 
-## Đổi tên so với main cũ
+## Processed data contract
 
-| Đường dẫn cũ | Đường dẫn mới |
+| File | Shape | Dtype | Content |
+| --- | --- | --- | --- |
+| `<split>_X_raw.npy` | `(N, 12, 1000)` | `float32` | Unfiltered signal in mV |
+| `<split>_X_filt.npy` | `(N, 12, 1000)` | `float32` | Butterworth band-pass 0.5-40 Hz, order 3, zero-phase, in mV |
+| `<split>_y.npy` | `(N, 5)` | `uint8` | Binary labels in `SUPERCLASSES` order |
+| `<split>_meta.csv` | `N` rows | CSV | `row_index`, `ecg_id`, `patient_id`, `strat_fold`, `age`, `age_over_89`, `sex`, the five class columns, `has_<annotation>` columns and QC columns |
+| `norm_stats_<variant>.json` | 12 means, 12 stds | JSON | Per-lead statistics fitted on train only |
+| `manifest.json` | - | JSON | `config_hash`, raw CSV and upstream SHA256, file SHA256 with shape and dtype, split counts, exclusion counts, versions |
+
+Rules:
+
+- `<split>` is `train`, `val` or `test`. Folds 1-8 are train, fold 9 is val and fold 10 is test.
+- Lead order is `LEADS`: `I, II, III, AVR, AVL, AVF, V1, V2, V3, V4, V5, V6`. Class order is `SUPERCLASSES`: `NORM, MI, STTC, CD, HYP`.
+- Rows are sorted by `ecg_id`. Row `i` of every array of a split belongs to the ECG with `row_index` `i` in `<split>_meta.csv`.
+- The arrays store mV. They are not normalized on disk.
+- `PTBXLDataset` applies a per-lead z-score at load time with the train statistics of the same variant (`norm_stats_<variant>.json`). Validation and test reuse the train statistics.
+- `raw` is the main model input. `filt` exists to measure the effect of filtering (D3). Select the variant with `training.signal_variant` or the `variant` argument.
+
+## Stages 05-09
+
+Each stage takes `--run-dir`, except stage 05, which creates the run directory. All paths below are relative to `artifacts/runs/<run>/`. `--data-config` defaults to `configs/data.yaml` and `--device` defaults to `cpu` for stages 06-08. The full contracts are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### 05 Train
+
+```powershell
+python scripts/05_train.py --data-config configs/data.yaml --train-config configs/train.yaml
+```
+
+- Options: `--run-name <name>` sets the run directory name. `--max-batches <n>` caps the batches per epoch for smoke tests. The default name is `<YYYYmmdd-HHMMSS>_<model name in lowercase>`.
+- Config keys: all of `model.*` and `training.*` in `configs/train.yaml`.
+- Behavior: AdamW, `BCEWithLogitsLoss`, `ReduceLROnPlateau` on validation macro AUROC, and early stopping after `training.early_stopping_patience` epochs without improvement.
+- Outputs: `config.yaml` (original YAML, effective settings and data config hash), `checkpoints/best.pt`, `checkpoints/last.pt`, `history.csv`.
+
+### 06 Evaluate
+
+```powershell
+python scripts/06_evaluate.py --run-dir artifacts/runs/<run> --splits val test
+```
+
+- Options: `--splits` (default `val test`), `--device`.
+- Config keys: none. The checkpoint carries the model, the signal variant and the data config hash.
+- Behavior: selects one threshold per class on val from the grid 0.05, 0.10, ..., 0.95 by maximum F1. Ties go to the threshold closest to 0.5, then to the lower one. Thresholds always come from val, whatever `--splits` contains.
+- Outputs: `thresholds.json`, `predictions/<split>.csv`, `metrics/<split>.json`.
+
+### 07 Explain
+
+```powershell
+python scripts/07_explain.py --run-dir artifacts/runs/<run> --explain-config configs/explain.yaml
+```
+
+- Options: `--split val|test` (default `xai.target_split`), `--device`.
+- Config keys: `xai.method`, `xai.baseline`, `xai.n_steps`, `xai.internal_batch_size`, `xai.target_split`, `xai.max_ecgs`, `xai.n_figures_per_class`, `xai.color_percentile`, `xai.seed`.
+- Behavior: computes Integrated Gradients for each class logit of each ECG in the split. It draws heatmaps for the `xai.n_figures_per_class` ECGs with the highest probability per class.
+- Outputs: `attributions/<split>/<ecg_id>_<class>.npy` (`float32 (12, 1000)`), `attributions/<split>/index.csv`, `attributions/<split>/index.json`, `figures/<split>_<ecg_id>_<class>.png` (class name in lowercase).
+
+### 08 Verify explanations
+
+```powershell
+python scripts/08_verify_explanations.py --run-dir artifacts/runs/<run> --explain-config configs/explain.yaml
+```
+
+- Options: `--split val|test` (default `xai.target_split`), `--device`.
+- Config keys: `xai.seed`, `xai.target_split`, `xai.occlusion.window_size`, `xai.occlusion.step_size`, `xai.occlusion.n_verification_samples`.
+- Behavior: samples up to `xai.occlusion.n_verification_samples` indexed (ECG, class) pairs whose probability reaches the class threshold. For each pair it sets the highest-attribution window and a random non-overlapping control window to the train mean, and records both probability drops. A one-sided Wilcoxon test compares the per-patient mean differences when at least 10 patients are present.
+- Outputs: `xai_verification/<split>_occlusion.csv`, `xai_verification/<split>_summary.json`.
+
+### 09 Error analysis
+
+```powershell
+python scripts/09_error_analysis.py --run-dir artifacts/runs/<run> --split test --top-k 10
+```
+
+- Options: `--split` (default `test`), `--top-k` (default 10).
+- Config keys: none. The stage reads `thresholds.json`, `predictions/<split>.csv` and `<split>_meta.csv`.
+- Behavior: lists every false positive and false negative, computes metrics per sex, age band and QC flag group, and ranks review cases.
+- Outputs: `error_analysis/<split>_errors.csv`, `error_analysis/<split>_subgroups.csv`, `error_analysis/<split>_review_cases.csv`, `error_analysis/<split>_summary.json`.
+
+## Configuration reference
+
+Paths in all three files are relative to the repository root.
+
+### configs/data.yaml
+
+| Key | Meaning |
 | --- | --- |
-| `configs/config.yaml` | `configs/data.yaml` cho dữ liệu, `configs/train.yaml` cho model, training và XAI |
-| `configs/processed/` | Các bước `01`–`04` ghi vào `data/processed/ptbxl_100hz_v1/`. |
-| `data/ptb-xl-a-large-publicly-available-electrocardiography-dataset-1.0.3/` | `data/raw/ptb-xl-1.0.3/`, tạo bằng bước `00` |
-| `scripts/01_prepare_data.py` | `scripts/prepare_all.py` hoặc các script riêng cho bước `00`–`04` |
-| `src/data/label_mapper.py` | `src/ecgxai/data/labels.py` |
-| `src/data/dataset.py` | `src/ecgxai/data/dataset.py` |
-| `src/{evaluation,utils,models,explainability}/` | `src/ecgxai/{evaluation,utils,models,explainability}/` |
-| `src/__init__.py`, `src/data/__init__.py` | `src/ecgxai/__init__.py`, `src/ecgxai/data/__init__.py` |
-| `script/dataPreprocessing.ipynb` | `data_analysis/notebooks/huubang_preprocessing_500hz.ipynb` |
-| `contributing.md` | `CONTRIBUTING.md` |
+| `dataset_version` | PTB-XL release, `1.0.3` |
+| `raw_dir` | Directory for the verified source files |
+| `processed_dir` | Versioned output directory for steps 01-04 |
+| `sampling_rate` | Sampling rate in Hz (100) |
+| `n_samples` | Samples per lead (1000) |
+| `leads` | Lead order; must equal `LEADS` |
+| `superclasses` | Class order; must equal `SUPERCLASSES` |
+| `folds.train`, `folds.val`, `folds.test` | `strat_fold` values per split; together they must cover folds 1-10 once |
+| `min_likelihood` | Label likelihood cut-off; must be 0 (D1) |
+| `report_likelihood_thresholds` | Extra likelihood thresholds used only for counts in `label_report.json` |
+| `download.base_urls` | Ordered HTTPS mirrors |
+| `download.checksums_sha256` | Pinned SHA256 of `SHA256SUMS.txt` |
+| `download.workers` | Parallel downloads |
+| `download.attempts` | Attempts per mirror |
+| `audit.workers` | Parallel readers in step 02 |
+| `qc.flat_std_mv` | A lead with a standard deviation below this value (mV) is flat |
+| `qc.extreme_abs_mv` | A lead with an absolute value above this value (mV) is extreme |
+| `qc.high_var_factor` | A lead with a standard deviation above this factor times the median lead standard deviation has high variance |
+| `qc.plateau_min_samples` | Minimum run length at the lead minimum or maximum that counts as a plateau |
+| `filter.type` | Must be `bandpass` |
+| `filter.low_hz`, `filter.high_hz` | Pass band in Hz |
+| `filter.order` | Butterworth order |
+| `filter.zero_phase` | Must be `true` (`sosfiltfilt`) |
+| `normalization.scope` | Must be `per_lead` |
+| `normalization.fit_split` | Must be `train` |
+| `normalization.std_floor` | Lower bound for each lead standard deviation |
+
+### configs/train.yaml
+
+| Key | Meaning |
+| --- | --- |
+| `model.name` | Registered model name; only `ResNet1D` |
+| `model.in_channels` | Input leads; must be 12 |
+| `model.base_filters` | Channel width of the first stage; each later stage doubles it |
+| `model.kernel_size` | Kernel size of the stem convolution |
+| `model.stride` | Stride of the stem convolution |
+| `model.num_classes` | Output logits; must be 5 |
+| `model.dropout` | Dropout before the final linear layer |
+| `model.blocks_per_stage` | Residual blocks in each of the four stages |
+| `training.batch_size` | ECGs per batch |
+| `training.epochs` | Maximum epochs |
+| `training.learning_rate` | AdamW learning rate |
+| `training.weight_decay` | AdamW weight decay |
+| `training.loss` | Must be `BCEWithLogitsLoss` |
+| `training.seed` | Seed for all libraries and the train shuffle |
+| `training.device` | `auto`, `cuda` or `cpu` |
+| `training.output_dir` | Parent directory of run directories |
+| `training.signal_variant` | `raw` or `filt` |
+| `training.num_workers` | DataLoader worker processes |
+| `training.monitor` | Must be `val_macro_auroc` |
+| `training.early_stopping_patience` | Epochs without improvement before training stops |
+| `training.lr_scheduler.name` | Must be `reduce_on_plateau` |
+| `training.lr_scheduler.factor` | Learning rate multiplier on a plateau |
+| `training.lr_scheduler.patience` | Epochs without improvement before the learning rate drops |
+
+### configs/explain.yaml
+
+| Key | Meaning |
+| --- | --- |
+| `xai.method` | Must be `IntegratedGradients` |
+| `xai.baseline` | `zeros` (the train mean in z-score space) or `gaussian` (N(0, 0.1) per ECG) |
+| `xai.n_steps` | Integration steps |
+| `xai.internal_batch_size` | Batch size inside Captum; `null` means one batch |
+| `xai.target_split` | Default split for stages 07 and 08: `val` or `test` |
+| `xai.max_ecgs` | Explain only the first N ECGs by `ecg_id`; `null` explains all |
+| `xai.n_figures_per_class` | Heatmaps per class |
+| `xai.color_percentile` | Percentile of absolute attribution that sets the heatmap color limit |
+| `xai.seed` | Seed for the gaussian baseline and the occlusion sampling; stage 08 must use the stage 07 value |
+| `xai.occlusion.window_size` | Occlusion window in samples |
+| `xai.occlusion.step_size` | Step between window starts in samples |
+| `xai.occlusion.n_verification_samples` | Maximum (ECG, class) pairs per occlusion check |
+
+## Testing and CI
+
+```powershell
+python -m pip install -e ".[all]"
+ruff check .
+python -m pytest -q
+```
+
+- The tests use small synthetic datasets. They need no network and no real data.
+- Ruff settings are in `pyproject.toml`: line length 110, target Python 3.10, rules `E`, `F`, `W`, `I`, `UP`, `B`, notebooks excluded.
+- CI (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main` and `develop`. It uses Python 3.10 and 3.12, installs `.[app,dev]` with the CPU build of PyTorch, and runs `ruff check .` and `pytest -q`.
+
+## Reproducibility
+
+- **SHA256 pin.** `download.checksums_sha256` pins `SHA256SUMS.txt`. Every downloaded file must match its SHA256 in that manifest. `.gitattributes` sets `data/** -text` so Git never changes line endings under `data/`.
+- **Seeds.** `training.seed` seeds Python, NumPy, PyTorch and the train shuffle. `xai.seed` seeds the gaussian baseline, the occlusion sampling and the control windows.
+- **Config hash.** `manifest.json` stores `config_hash`, a SHA256 of the validated data config. Stage 05 copies it into every checkpoint as `data_config_hash`. Stages 06, 07 and 08 refuse processed data with a different hash.
+- **Versioned processed directory.** A changed data decision gets a new `ptbxl_100hz_vN` directory. Step 03 refuses to rebuild over a changed configuration unless you pass `--force`.
+- **Exclusive run directories.** Stage 05 creates a new run directory and fails if it exists. Stages 06-09 write only into an existing run directory.
+- **Provenance.** `thresholds.json`, `attributions/<split>/index.json` and `xai_verification/<split>_summary.json` record the checkpoint SHA256. Later stages reject stale files. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Branching workflow
+
+```mermaid
+gitGraph
+    commit id: "initial"
+    branch develop
+    checkout develop
+    commit id: "data pipeline"
+    branch "feat/example"
+    checkout "feat/example"
+    commit id: "add feature"
+    commit id: "add tests"
+    checkout develop
+    merge "feat/example"
+    checkout main
+    merge develop
+```
+
+- `main` is protected. Nobody pushes to it directly.
+- `develop` is the team base branch.
+- Create `feat/<topic>`, `fix/<topic>` or `docs/<topic>` from `develop` and open a pull request into `develop`.
+
+Details are in [CONTRIBUTING.md](CONTRIBUTING.md) and decision D6 in [docs/DATA_DECISIONS.md](docs/DATA_DECISIONS.md).
+
+## Limitations and ethics
+
+- This is research code. Do not use it for clinical decisions.
+- An attribution shows which inputs moved the model output. It is not clinical evidence and does not prove that a disease sign is present.
+- The occlusion test checks one simple relation between attributions and model output. It does not validate the full heatmap.
+- Labels come from PTB-XL annotations, not from confirmed clinical diagnoses. Decision D1 counts a class as positive even when its SCP likelihood is 0, so some positives are uncertain.
+- Quality annotations are incomplete. An ECG without a QC flag can still contain noise.
+- Stages 05-09 have not run on real data yet. This README reports no model performance.
+
+## Citation and license
+
+PTB-XL is distributed under the license in `data/raw/ptb-xl-1.0.3/LICENSE.txt` (downloaded by step 00): "Creative Commons Attribution 4.0 International Public License". Cite the dataset and the benchmark when you use this work:
+
+- Wagner et al., 2020. "PTB-XL, a large publicly available electrocardiography dataset". Scientific Data.
+- Strodthoff et al., 2021. "Deep Learning for ECG Analysis: Benchmarks and Insights from PTB-XL". IEEE Journal of Biomedical and Health Informatics.
+
+A summary of the benchmark is in [docs/references/ptbxl_benchmark_report.md](docs/references/ptbxl_benchmark_report.md). The repository has no license file for its own code yet.

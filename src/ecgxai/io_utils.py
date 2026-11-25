@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import time
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ import pandas as pd
 from ecgxai.config import DataConfig
 
 CHUNK_SIZE = 1024 * 1024
+REPLACE_RETRY_DELAYS = (0.05, 0.1, 0.2, 0.4)
 
 
 def sha256_file(path: str | Path) -> str:
@@ -21,6 +23,17 @@ def sha256_file(path: str | Path) -> str:
         for chunk in iter(lambda: stream.read(CHUNK_SIZE), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _replace(temporary: Path, path: Path) -> None:
+    """Replace path, retrying only PermissionError (e.g. a Windows reader holding the file)."""
+    for delay in REPLACE_RETRY_DELAYS:
+        try:
+            os.replace(temporary, path)
+            return
+        except PermissionError:
+            time.sleep(delay)
+    os.replace(temporary, path)
 
 
 def atomic_write_bytes(path: str | Path, content: bytes) -> None:
@@ -34,7 +47,7 @@ def atomic_write_bytes(path: str | Path, content: bytes) -> None:
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        _replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
 

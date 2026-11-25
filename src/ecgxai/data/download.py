@@ -19,7 +19,8 @@ from ecgxai.io_utils import CHUNK_SIZE, sha256_file
 
 LOGGER = logging.getLogger(__name__)
 CHECKSUMS_NAME = "SHA256SUMS.txt"
-METADATA_FILES = ("ptbxl_database.csv", "scp_statements.csv", "LICENSE.txt", "RECORDS", "example_physionet.py")
+METADATA_FILES = ("ptbxl_database.csv", "scp_statements.csv", "LICENSE.txt",
+                  "RECORDS", "example_physionet.py")
 Opener = Callable[..., BinaryIO]
 Outcome = Literal["downloaded", "skipped_ok", "failed"]
 
@@ -121,7 +122,8 @@ def _acquire_file(
             return "downloaded"
         for base in urls:
             try:
-                target = request.Request(base + quote(name, safe="/"), headers={"Accept-Encoding": "identity"})
+                target = request.Request(
+                    base + quote(name, safe="/"), headers={"Accept-Encoding": "identity"})
                 with opener(target, timeout=60) as stream:
                     _copy_verified(stream, path, digest)
                 return "downloaded"
@@ -164,7 +166,8 @@ def download_dataset(
     root = _resolved_path(cfg.raw_dir)
     settings = cfg.download
     open_url = request.urlopen if opener is None else opener
-    manifest_status = _acquire_file(root, CHECKSUMS_NAME, settings.checksums_sha256, settings, open_url, local)
+    manifest_status = _acquire_file(
+        root, CHECKSUMS_NAME, settings.checksums_sha256, settings, open_url, local)
     if manifest_status == "failed":
         return _summary([(CHECKSUMS_NAME, manifest_status)])
 

@@ -63,6 +63,7 @@ def _split_table(splits: dict, cfg: DataConfig) -> list[str]:
     lines = ["| " + " | ".join(headings) + " |", "| " + " | ".join(["---"] * len(headings)) + " |"]
     for split in SPLITS:
         summary = splits[split]
-        cells = (split, summary["n_records"], *(summary["class_positives"][label] for label in cfg.superclasses))
+        cells = (split, summary["n_records"],
+                 *(summary["class_positives"][label] for label in cfg.superclasses))
         lines.append("| " + " | ".join(map(str, cells)) + " |")
     return lines

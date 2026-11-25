@@ -39,3 +39,10 @@ def apply_stats(x: np.ndarray, stats: dict) -> np.ndarray:
     mean = np.asarray(stats["mean"], dtype=np.float64)[:, None]
     std = np.asarray(stats["std"], dtype=np.float64)[:, None]
     return ((x - mean) / std).astype(np.float32)
+
+
+def invert_stats(x: np.ndarray, stats: dict) -> np.ndarray:
+    """Map lead-wise z-scores (leads, samples) back to the stored signal units as a float32 copy."""
+    mean = np.asarray(stats["mean"], dtype=np.float64)[:, None]
+    std = np.asarray(stats["std"], dtype=np.float64)[:, None]
+    return (np.asarray(x, dtype=np.float64) * std + mean).astype(np.float32)

@@ -22,19 +22,28 @@ def forbid_network(monkeypatch):
     monkeypatch.setattr("urllib.request.urlopen", blocked)
 
 
+@pytest.fixture(autouse=True)
+def stub_git_commit(monkeypatch):
+    """Keep fixture manifests independent of the checkout and Git executable."""
+    monkeypatch.setattr("ecgxai.data.arrays._git_commit", lambda: None)
+
+
 @pytest.fixture
 def config_values():
     """Read the real configuration so the fixture tracks its input contract."""
     return yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8"))
 
 
-def write_record(source, row, config, *, signal_case=None):
-    """Write a non-flat 12-lead fixture waveform at the configured rate."""
+def write_record(source, row, config, *, signal_case=None, waveform=None):
+    """Write a non-flat 12-lead fixture waveform, or the given (samples, leads) one, at the set rate."""
     record = source / row["filename_lr"]
     record.parent.mkdir(parents=True, exist_ok=True)
     leads = config["leads"]
     time = np.arange(config["n_samples"]) / config["sampling_rate"]
-    signal = np.sin(2 * np.pi * time[:, None] + np.arange(len(leads))) / 2
+    if waveform is None:
+        signal = np.sin(2 * np.pi * time[:, None] + np.arange(len(leads))) / 2
+    else:
+        signal = np.array(waveform, dtype=np.float64)
     if signal_case == "nan":
         signal[42, 0] = np.nan
     elif signal_case == "flat":
@@ -51,8 +60,11 @@ def write_record(source, row, config, *, signal_case=None):
     )
 
 
-def _build_source(source, config_values, signal_cases):
-    """Build a small source dataset with real WFDB headers and waveform bytes."""
+def _build_source(source, config_values, signal_cases, *, extra_cases=(), waveform=None):
+    """Build a small source dataset with real WFDB headers and waveform bytes.
+
+    waveform, when given, maps (ecg_id, scp codes) to that record's (samples, leads) signal.
+    """
     source.mkdir()
     cases = [
         (10, 9, 1, {"N": 100, "INF": 0}),
@@ -65,6 +77,7 @@ def _build_source(source, config_values, signal_cases):
         (17, 1, 6, {"INF": 0}),
     ]
     cases.extend((ecg_id, 3, 5, {"N": 100}) for ecg_id in signal_cases)
+    cases.extend(extra_cases)
     rows = []
     for ecg_id, fold, patient, codes in reversed(cases):
         row = {
@@ -79,7 +92,8 @@ def _build_source(source, config_values, signal_cases):
         if ecg_id == 22:
             row["age"] = np.nan
         rows.append(row)
-        write_record(source, row, config_values, signal_case=signal_cases.get(ecg_id))
+        write_record(source, row, config_values, signal_case=signal_cases.get(ecg_id),
+                     waveform=waveform(ecg_id, codes) if waveform else None)
 
     pd.DataFrame(rows).to_csv(source / "ptbxl_database.csv", index=False)
     statements = [
@@ -146,3 +160,61 @@ def prepared_data(pipeline_config_path, signal_source):
 
     assert main(["--config", str(pipeline_config_path), "--source-dir", str(signal_source)]) == 0
     return load_config(pipeline_config_path)
+
+
+@pytest.fixture
+def small_config(tmp_path):
+    """Override the validated defaults for a bounded CPU run in the test directory."""
+    from dataclasses import replace
+
+    from ecgxai.training.config import load_train_config
+
+    cfg = load_train_config(CONFIG_PATH.with_name("train.yaml"))
+    return replace(cfg, device="cpu", epochs=2, batch_size=4, seed=93, output_dir=tmp_path / "runs",
+                   model_params={**cfg.model_params, "base_filters": 8, "blocks_per_stage": [1] * 4})
+
+
+@pytest.fixture
+def training_data(tmp_path, config_values):
+    """Prepare synthetic splits with positive and negative patients for every label.
+
+    Each record's waveform depends on its labels and ecg_id, so predictions differ per row and a
+    row misalignment between ecg_id, labels and probabilities cannot go unnoticed.
+    """
+    from ecgxai.config import SUPERCLASSES, load_config
+    from ecgxai.data.normalize import VARIANTS
+    from ecgxai.data.prepare import main
+    from ecgxai.data.splits import split_artifact_names
+
+    time = np.arange(config_values["n_samples"]) / config_values["sampling_rate"]
+    lead_phase = np.arange(len(config_values["leads"]))
+
+    def waveform(ecg_id, codes):
+        # 900 (N/INF) -> 1 Hz, amplitude 0.40; 905 (ST/C/H) -> 5 Hz, amplitude 0.50. The
+        # ecg_id // 100 phase term separates IDs with equal labels and ecg_id % 10 (10, 900, 1000).
+        frequency = 5 if {"ST", "C", "H"} & set(codes) else 1
+        amplitude = 0.4 + 0.02 * (ecg_id % 10)
+        return amplitude * np.sin(2 * np.pi * frequency * time[:, None] + lead_phase + ecg_id // 100)
+
+    labels = [{"N": 100, "INF": 100}, {"ST": 100, "C": 100, "H": 100}]
+    cases = []
+    for fold in (1, 9, 10):
+        for index, codes in enumerate(labels * 3):
+            ecg_id = 100 * fold + index
+            cases.append((ecg_id, fold, ecg_id, codes))
+    source = _build_source(tmp_path / "source", config_values, {}, extra_cases=cases, waveform=waveform)
+    path = _write_config(tmp_path, config_values, source)
+    assert main(["--config", str(path), "--source-dir", str(source)]) == 0
+    cfg = load_config(path)
+    for split in ("val", "test"):
+        meta = pd.read_csv(cfg.processed_dir / f"{split}_meta.csv")
+        for label in SUPERCLASSES:
+            assert meta.groupby(label)["patient_id"].nunique().reindex([0, 1], fill_value=0).min() >= 2
+    for variant in VARIANTS:
+        signals = np.concatenate([
+            np.load(cfg.processed_dir / split_artifact_names(split)[variant]) for split in ("val", "test")])
+        flat = signals.reshape(len(signals), -1)
+        for row in range(len(flat)):
+            gaps = np.abs(np.delete(flat, row, axis=0) - flat[row]).max(axis=1)
+            assert gaps.min() > 1e-3, f"{variant}: processed val/test record {row} duplicates another"
+    return path

@@ -25,7 +25,8 @@ def test_pipeline_outputs_and_signal_audit(prepared_data):
     train = pd.read_csv(root / "train_meta.csv").set_index("ecg_id")
     assert train.index.tolist() == [12, 13, 16, 17, 20, 21, 22]
     raw = np.load(root / "train_X_raw.npy", mmap_mode="r")
-    for ecg_id, flag, lead in [(20, "flat_leads", "I"), (21, "plateau_leads", "II"), (22, "high_var_leads", "III")]:
+    for ecg_id, flag, lead in [(20, "flat_leads", "I"), (21, "plateau_leads", "II"),
+                               (22, "high_var_leads", "III")]:
         assert audit.loc[ecg_id, flag] == lead
         assert train.loc[ecg_id, flag] == lead
         path = cfg.raw_dir / f"records100/00000/{ecg_id:05d}_lr"

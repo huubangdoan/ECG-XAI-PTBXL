@@ -112,7 +112,8 @@ def _download(node: dict) -> DownloadConfig:
         expected="a 64-character SHA256 digest",
     )
     workers = _read(values, "workers", prefix="download.", check=_positive_int, expected="a positive integer")
-    attempts = _read(values, "attempts", prefix="download.", check=_positive_int, expected="a positive integer")
+    attempts = _read(
+        values, "attempts", prefix="download.", check=_positive_int, expected="a positive integer")
     return DownloadConfig(tuple(url.rstrip("/") + "/" for url in urls), digest.lower(), workers, attempts)
 
 
@@ -183,6 +184,7 @@ def load_config(path: str | Path) -> DataConfig:
     return DataConfig(
         dataset_version=version, raw_dir=raw_dir.resolve(), processed_dir=processed_dir.resolve(),
         sampling_rate=fs, n_samples=n_samples, leads=tuple(leads), superclasses=tuple(classes),
-        folds=_folds(node), min_likelihood=int(min_likelihood), report_likelihood_thresholds=tuple(thresholds),
+        folds=_folds(node), min_likelihood=int(min_likelihood),
+        report_likelihood_thresholds=tuple(thresholds),
         download=_download(node), **_signal_settings(node, fs),
     )

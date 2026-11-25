@@ -4,9 +4,37 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ecgxai"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Explainable multi-label ECG classification with PTB-XL"
 requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24,<3",
+    "pandas>=2.1,<4",
+    "scipy>=1.11",
+    "wfdb>=4.1.2",
+    "pyyaml>=6.0.1",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+train = ["torch>=2.1", "scikit-learn>=1.3"]
+xai = ["ecgxai[train]", "captum>=0.7", "matplotlib>=3.8"]
+app = ["ecgxai[xai]", "streamlit>=1.31"]
+notebooks = [
+    "jupyter",
+    "ipykernel",
+    "matplotlib>=3.8",
+    "seaborn>=0.13",
+    "scikit-learn>=1.3",
+    "PyWavelets",
+    "ipython",
+    "joblib",
+]
+dev = ["pytest>=7.4", "ruff>=0.4"]
+all = ["ecgxai[app,notebooks,dev]"]
+
+[tool.setuptools.dynamic]
+version = {attr = "ecgxai.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -14,9 +42,10 @@ where = ["src"]
 [tool.ruff]
 line-length = 110
 target-version = "py310"
+extend-exclude = ["notebooks"]
 
-[tool.ruff.lint.per-file-ignores]
-# These modules moved byte-for-byte. New modules use Ruff's default rules.
-"src/ecgxai/data/dataset.py" = ["I001", "UP006", "UP035", "UP045"]
-"src/ecgxai/evaluation/metrics.py" = ["I001", "UP006", "UP035"]
-"src/ecgxai/utils/seed.py" = ["I001"]
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

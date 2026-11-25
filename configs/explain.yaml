@@ -1,0 +1,14 @@
+xai:
+  method: "IntegratedGradients"
+  baseline: "zeros"               # zeros or gaussian
+  n_steps: 50
+  internal_batch_size: 64
+  target_split: "val"
+  max_ecgs: null                  # null explains every ECG in target_split
+  n_figures_per_class: 5
+  color_percentile: 99
+  seed: 42
+  occlusion:
+    window_size: 50               # 0.5s window at 100Hz
+    step_size: 25
+    n_verification_samples: 100

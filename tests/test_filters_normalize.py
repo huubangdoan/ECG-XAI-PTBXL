@@ -2,7 +2,7 @@ import numpy as np
 
 from ecgxai.config import load_config
 from ecgxai.data.filters import bandpass
-from ecgxai.data.normalize import apply_stats, fit_stats
+from ecgxai.data.normalize import apply_stats, fit_stats, invert_stats
 
 
 def test_bandpass_removes_drift_and_preserves_10_hz(config_path):
@@ -34,3 +34,13 @@ def test_float64_per_lead_stats_and_floor(config_path):
     x = apply_stats(signals[0], stats)
     assert x.dtype == np.float32
     np.testing.assert_allclose(x[1], (signals[0, 1] - stats["mean"][1]) / stats["std"][1], atol=1e-6)
+
+
+def test_invert_stats_round_trips_apply_stats():
+    rng = np.random.default_rng(8)
+    signal = rng.normal(0.3, 0.8, size=(12, 1000)).astype(np.float32)
+    stats = {"mean": rng.normal(size=12).tolist(), "std": rng.uniform(0.2, 2.0, size=12).tolist()}
+    restored = invert_stats(apply_stats(signal, stats), stats)
+    assert restored.dtype == np.float32 and restored.shape == signal.shape
+    np.testing.assert_allclose(restored, signal, atol=1e-5)
+    np.testing.assert_allclose(apply_stats(restored, stats), apply_stats(signal, stats), atol=1e-5)
