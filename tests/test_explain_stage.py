@@ -12,6 +12,7 @@ import yaml
 from test_occlusion import _config, _signals, config_file, publish_toy_run
 
 from ecgxai.config import SUPERCLASSES, load_config
+from ecgxai.data.splits import split_artifact_names
 from ecgxai.evaluation.predict import load_checkpoint
 from ecgxai.explainability import explain as explain_module
 from ecgxai.explainability.cli import main
@@ -136,6 +137,77 @@ def test_multi_batch_rows_hold_their_own_ecg(training_data, toy_run, monkeypatch
                                            n_steps=3, internal_batch_size=None, seed=config.seed)
         np.testing.assert_allclose(np.load(toy_run.root / row.path), expected[0], rtol=1e-5, atol=1e-6,
                                    err_msg=f"{ecg_id} {cls}")
+
+
+def test_multi_batch_rows_hold_their_own_convergence_delta(training_data, toy_run, monkeypatch):
+    """Oracle: compute_attributions on each ECG alone. With BATCH_SIZE 3 the 7 val ECGs run in batches of 3, 3
+    and 1, and every index row's convergence_delta is its own ECG's single-call delta. The baseline is
+    gaussian because with zeros every toy delta is below 1e-8, too small to tell the rows apart."""
+    monkeypatch.setattr(explain_module, "BATCH_SIZE", 3)
+    config = _config(baseline="gaussian", n_steps=3, internal_batch_size=2)
+    explain_run(toy_run.root, training_data, config)
+    index = pd.read_csv(toy_run.attribution_index("val"))
+    model, checkpoint = load_checkpoint(toy_run.best_checkpoint, "cpu")
+    signals = _signals(load_config(training_data).processed_dir, "val", checkpoint["signal_variant"])
+    ids = sorted(signals)
+    assert len(ids) == 7 > 2 * explain_module.BATCH_SIZE
+    assert len(index) == len(ids) * len(SUPERCLASSES)
+    common = {"baseline": config.baseline, "n_steps": config.n_steps, "internal_batch_size": None,
+              "seed": config.seed}
+    reference = {}
+    for k, cls in enumerate(SUPERCLASSES):
+        for ecg_id in ids:
+            _, delta = compute_attributions(model, signals[ecg_id][None], k, [ecg_id], **common)
+            reference[ecg_id, cls] = float(delta[0])
+    for row in index.itertuples(index=False):
+        ecg_id, cls = int(row.ecg_id), row[1]
+        assert row.convergence_delta == pytest.approx(reference[ecg_id, cls], rel=0, abs=1e-6), (ecg_id, cls)
+    size = explain_module.BATCH_SIZE
+    batches = [ids[start:start + size] for start in range(0, len(ids), size)]
+    assert any(abs(reference[later, cls] - reference[batch[0], cls]) > 1e-5
+               for cls in SUPERCLASSES for batch in batches for later in batch[1:])
+
+
+def test_filt_heatmaps_use_filt_norm_stats(training_data, tmp_path, monkeypatch):
+    """Oracle: the stored filt mV row. Each heatmap waveform of a filt run equals it; inverting the filt
+    z-score with the raw stats instead would miss it by more than 1e-4."""
+    run = publish_toy_run(training_data, tmp_path, variant="filt")
+    captured = []
+
+    def capture(path, signal_mv, attribution, **kwargs):
+        captured.append((int(path.name.split("_")[1]), np.array(signal_mv, dtype=np.float64)))
+
+    monkeypatch.setattr(explain_module, "_save_figure", capture)
+    explain_run(run.root, training_data, _config(max_ecgs=2, n_figures_per_class=1, n_steps=3))
+    assert captured
+    processed = load_config(training_data).processed_dir
+    names = split_artifact_names("val")
+    stored = np.load(processed / names["filt"]).astype(np.float64)
+    rows = {int(ecg_id): row for row, ecg_id in enumerate(pd.read_csv(processed / names["meta"]).ecg_id)}
+    stats = {variant: json.loads((processed / f"norm_stats_{variant}.json").read_text(encoding="utf-8"))
+             for variant in ("raw", "filt")}
+    mean = {variant: np.asarray(stats[variant]["mean"], dtype=np.float64)[:, None] for variant in stats}
+    std = {variant: np.asarray(stats[variant]["std"], dtype=np.float64)[:, None] for variant in stats}
+    for ecg_id, signal_mv in captured:
+        expected = stored[rows[ecg_id]]
+        assert signal_mv.size and signal_mv.shape == expected.shape
+        np.testing.assert_allclose(signal_mv, expected, rtol=0, atol=1e-4, err_msg=str(ecg_id))
+        z_score = (expected - mean["filt"]) / std["filt"]
+        assert np.abs(z_score * std["raw"] + mean["raw"] - expected).max() > 1e-4, ecg_id
+
+
+class _OtherIdDataset:
+    """A dataset whose every row reports ECG 999."""
+
+    def __getitem__(self, row: int):
+        return torch.zeros(1, 4), torch.zeros(len(SUPERCLASSES)), 999
+
+
+def test_load_signals_rejects_a_row_of_another_ecg():
+    """A row whose dataset ECG ID differs from the requested ecg_id is rejected."""
+    records = pd.DataFrame({"ecg_id": [5], "row": [0]})
+    with pytest.raises(ValueError, match="ecg_id"):
+        explain_module.load_signals(_OtherIdDataset(), records)
 
 
 def _published_outputs(toy_run) -> dict[Path, bytes]:

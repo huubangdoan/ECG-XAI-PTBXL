@@ -294,7 +294,7 @@ def _run_check(name: str, function: Callable[[], str]) -> dict:
 
 
 def verify_dataset(cfg: DataConfig, *, audit_workers: int = DEFAULT_WORKERS) -> dict:
-    """Run independent checks and publish the report and Vietnamese dataset card."""
+    """Run independent checks and publish the report and English dataset card."""
     data = _Dataset(cfg)
     checks = (
         ("shapes_and_dtypes", _shapes_and_dtypes), ("binary_positive_labels", _positive_labels),

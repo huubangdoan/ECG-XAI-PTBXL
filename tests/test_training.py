@@ -98,6 +98,26 @@ def test_run_artifacts_reproducibility_and_collision(training_data, small_config
     assert before == {path: path.read_bytes() for path in run.root.rglob("*") if path.is_file()}
 
 
+def test_signal_variant_selects_the_training_signals(training_data, small_config):
+    """Oracle: two runs with the same seed differ only in signal_variant, so their learned tensors must
+    differ, and the filt checkpoint records signal_variant filt."""
+    # One epoch each, so best-epoch selection on val cannot make the weights differ by itself.
+    raw = train(replace(small_config, signal_variant="raw", epochs=1), training_data, run_name="raw",
+                max_batches=2)
+    filt = train(replace(small_config, signal_variant="filt", epochs=1), training_data, run_name="filt",
+                 max_batches=2)
+    raw_state = torch.load(raw.best_checkpoint, map_location="cpu", weights_only=True)["model_state"]
+    filt_checkpoint = torch.load(filt.best_checkpoint, map_location="cpu", weights_only=True)
+    assert filt_checkpoint["signal_variant"] == "filt"
+    filt_state = filt_checkpoint["model_state"]
+    assert set(raw_state) == set(filt_state)
+    # Trainable parameters only: BatchNorm running statistics follow the input data even without learning.
+    model, _ = load_checkpoint(filt.best_checkpoint, "cpu")
+    learned = [name for name, _ in model.named_parameters()]
+    assert learned and set(learned) <= set(raw_state)
+    assert any(not torch.equal(raw_state[name], filt_state[name]) for name in learned)
+
+
 def test_plateau_and_early_stop(training_data, small_config, monkeypatch):
     """A new best resets patience, then two ties trigger a reduction and early stopping."""
     cfg = replace(small_config, epochs=6, early_stopping_patience=2,

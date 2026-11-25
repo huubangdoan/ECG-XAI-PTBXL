@@ -127,6 +127,34 @@ def test_gaussian_baseline_is_keyed_by_seed_and_ecg():
         baseline_signal("uniform", 7, shape, 42)
 
 
+class SeventhPowerToy(nn.Module):
+    """Every class logit is x[:, 0, 0] ** 7, so only lead 0 sample 0 receives attribution."""
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return x[:, 0, :1].pow(7).repeat(1, len(SUPERCLASSES))
+
+
+def _gauss_legendre_ig(n_steps: int, x: float = 1.0, b: float = 0.0) -> float:
+    """IG of f(t) = t**7 from b to x with n-point Gauss-Legendre on [0, 1]: nodes, w = leggauss(n);
+    alphas = (nodes + 1) / 2; steps = w / 2; IG = (x - b) * sum(steps * f'(b + alphas * (x - b)))."""
+    nodes, weights = np.polynomial.legendre.leggauss(n_steps)
+    alphas, steps = 0.5 * (nodes + 1), 0.5 * weights
+    return float((x - b) * np.sum(steps * 7 * (b + alphas * (x - b)) ** 6))
+
+
+def test_n_steps_sets_the_quadrature():
+    """Oracle: numpy Gauss-Legendre IG of t**7. Three nodes are not exact for the degree-6 integrand, so
+    n_steps 3 and 50 give measurably different attributions."""
+    x = np.zeros((1, N_LEADS, N_SAMPLES), dtype=np.float32)
+    x[0, 0, 0] = 1.0
+    attr, _ = compute_attributions(SeventhPowerToy(), x, 0, [1], baseline="zeros", n_steps=3,
+                                   internal_batch_size=None, seed=0)
+    expected = np.zeros_like(x)
+    expected[0, 0, 0] = _gauss_legendre_ig(3)
+    np.testing.assert_allclose(attr, expected, rtol=1e-5, atol=1e-6)
+    assert abs(_gauss_legendre_ig(3) - _gauss_legendre_ig(50)) > 1e-4
+
+
 def test_invalid_arguments():
     model = LinearToy()
     x = _signals(2)

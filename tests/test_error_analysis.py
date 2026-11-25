@@ -138,6 +138,20 @@ def test_thresholds_of_another_checkpoint_are_rejected(tmp_path):
     assert not run.error_analysis("test", "summary").exists()
 
 
+def test_prob_equal_to_threshold_is_a_predicted_positive(tmp_path):
+    """Oracle: the rule prob >= threshold. ECG 1 has NORM prob exactly 0.5 = threshold and pred 1, so stage 09
+    accepts the table and counts it as a true positive, not a decision mismatch or an error."""
+    run, cfg = _write(tmp_path, [1, 2, 3, 4], [1, 1, 0, 0], [.5, .9, .2, .1])
+    predictions = pd.read_csv(run.predictions("test"))
+    edge = predictions.loc[predictions["ecg_id"] == 1, ["prob_NORM", "pred_NORM"]]
+    assert edge.values.tolist() == [[.5, 1]]
+    summary = analyze_run(run.root, cfg, split="test", top_k=10)
+    assert summary["errors_per_class"]["NORM"] == {"FP": 0, "FN": 0}
+    assert pd.read_csv(run.error_analysis("test", "errors")).empty
+    review = pd.read_csv(run.error_analysis("test", "review_cases"))
+    assert review[["ecg_id", "class", "case_type"]].values.tolist() == [[2, "NORM", "TP"], [1, "NORM", "TP"]]
+
+
 def test_no_errors_and_empty_flag_group(tmp_path):
     """Perfect predictions give empty error tables and a null rate for an empty QC group."""
     run, cfg = _write(tmp_path, [1, 2, 3, 4], [1, 1, 0, 0], [.9, .8, .2, .1],

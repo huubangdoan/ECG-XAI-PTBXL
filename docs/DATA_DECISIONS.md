@@ -1,6 +1,6 @@
 # PTB-XL Data Preparation Decisions
 
-The team approved D1-D6 on 2026-11-25. D7 records how the data config hash behaves across machines. The pipeline downloads the data, builds the metadata, audits the waveforms, builds the arrays and verifies the outputs in steps `00`-`04`. The stage contracts are in [ARCHITECTURE.md](ARCHITECTURE.md).
+The team approved D1-D6 on 2026-11-25. D7 records how the data config hash behaves across machines. D8 records the rule for `--force`. The pipeline downloads the data, builds the metadata, audits the waveforms, builds the arrays and verifies the outputs in steps `00`-`04`. The stage contracts are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | ID | Decision and reason | Source |
 | --- | --- | --- |
@@ -11,6 +11,7 @@ The team approved D1-D6 on 2026-11-25. D7 records how the data config hash behav
 | D5 | Apply a per-lead z-score with 12 means and 12 standard deviations fitted on train folds 1-8. Each variant has its own `norm_stats_<variant>.json`. Train, validation and test all load with the stored train statistics, which prevents leakage. | Track B config and per-lead normalization, patient-split check. |
 | D6 | `main` is protected and receives no direct pushes. `develop` is the team base branch. Create work branches `feat/<topic>`, `fix/<topic>` or `docs/<topic>` from `develop` and merge them back into `develop` by pull request. | Team contribution rules, team decision. |
 | D7 | The data config hash covers the resolved absolute paths of `raw_dir` and `processed_dir`. Processed data is therefore machine-local. On a new machine, rebuild the processed data with `scripts/prepare_data.py`; do not copy `processed_dir` from another machine. | `data_config_hash()` in `src/ecgxai/io_utils.py`. |
+| D8 | `scripts/prepare_data.py --force` rebuilds the version in `processed_dir` in place. Use it only to repair a build with unchanged decisions. A changed decision needs a new decision record and a new `ptbxl_100hz_vN` in `processed_dir`. The code does not check the version name, so the reviewer of a pull request that changes a data decision checks `processed_dir`. | Team decision 2026-11-25. |
 
 ## Data provenance
 

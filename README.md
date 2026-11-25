@@ -141,7 +141,7 @@ Step behavior:
 - Step 01 checks the SHA256 of both CSVs before it reads them. It keeps every `ecg_id`. Records without a diagnostic superclass get `included=False` and `exclusion_reason=no_superclass` (decision D2).
 - Step 02 reads every waveform with WFDB. It excludes a waveform only when it cannot be read, breaks the header contract or holds NaN/inf (D4). It flags flat, extreme, plateau and high-variance leads but keeps them.
 - Step 03 puts a record into the arrays only if `included=True` and `status=ok`. It checks that no patient is in two splits. If `manifest.json` matches the current inputs, the step does nothing. If the data configuration or a raw CSV changed, the step stops; rerun it with `--force`.
-- Step 04 runs 12 independent checks and returns a non-zero exit code if one fails. The dataset card is written in Vietnamese by the current code.
+- Step 04 runs 12 independent checks and returns a non-zero exit code if one fails. Step 04 also writes the English dataset card `DATASET_CARD.md`.
 
 ```mermaid
 flowchart TD
@@ -402,4 +402,4 @@ PTB-XL is distributed under the license in `data/raw/ptb-xl-1.0.3/LICENSE.txt` (
 - Wagner et al., 2020. "PTB-XL, a large publicly available electrocardiography dataset". Scientific Data.
 - Strodthoff et al., 2021. "Deep Learning for ECG Analysis: Benchmarks and Insights from PTB-XL". IEEE Journal of Biomedical and Health Informatics.
 
-A summary of the benchmark is in [docs/references/ptbxl_benchmark_report.md](docs/references/ptbxl_benchmark_report.md). The repository has no license file for its own code yet.
+A summary of the benchmark is in [docs/references/ptbxl_benchmark_report.md](docs/references/ptbxl_benchmark_report.md). The code in this repository is under the MIT License. See [LICENSE](LICENSE). The MIT License does not apply to PTB-XL data. The data stays under CC BY 4.0 and is not stored in this repository.

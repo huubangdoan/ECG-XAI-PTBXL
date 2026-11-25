@@ -58,7 +58,7 @@ These rules hold for every change. To change one, follow "How to change a contra
 
 1. **Class order.** `SUPERCLASSES` in `ecgxai.config` is `NORM, MI, STTC, CD, HYP`. Labels, logits, thresholds and reports use this order. `configs/data.yaml` must repeat it, and checkpoints must store it.
 2. **Lead order.** `LEADS` in `ecgxai.config` is `I, II, III, AVR, AVL, AVF, V1, V2, V3, V4, V5, V6`. Arrays, attributions and heatmaps use this order.
-3. **Versioned processed directory.** `processed_dir` names a version, for example `ptbxl_100hz_v1`. A changed data decision never overwrites an existing version. It gets a new `ptbxl_100hz_vN` directory.
+3. **Versioned processed directory.** `processed_dir` names a version, for example `ptbxl_100hz_v1`. A changed data decision never overwrites an existing version. It gets a new `ptbxl_100hz_vN` directory. `--force` rebuilds the current version in place. Use it only to repair a build with unchanged decisions.
 4. **Test split.** The test split is used only for final reporting: stage 06 metrics and stage 09 error analysis. Stages 07 and 08 accept `--split test`; use it only for the final report. Never select a threshold, a hyperparameter or a checkpoint on test.
 5. **Thresholds.** Stage 06 fits thresholds on val only (`SOURCE_SPLIT` in `ecgxai.evaluation.thresholds`).
 6. **Attribution target.** Integrated Gradients explains the pre-sigmoid class logit (`TARGET` in `ecgxai.explainability.explain` is `logit`), not the probability.

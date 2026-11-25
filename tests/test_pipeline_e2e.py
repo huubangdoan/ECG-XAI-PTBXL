@@ -34,6 +34,11 @@ def test_pipeline_outputs_and_signal_audit(prepared_data):
         assert raw[train.loc[ecg_id, "row_index"]].tobytes() == original.tobytes()
     card = (root / "DATASET_CARD.md").read_text(encoding="utf-8")
     assert "CC BY 4.0" in card and "PTBXLDataset" in card and "no_superclass" in card
+    assert card.isascii()
+    headings = ["## One ECG sample", "## Excluded records", "## Splits and positive labels",
+                "## Variants and normalization", "## How to load", "## Limitations"]
+    positions = [card.find(heading) for heading in headings]
+    assert -1 not in positions and positions == sorted(positions)
 
 
 def test_cache_history_and_force(prepared_data, pipeline_config_path, caplog):

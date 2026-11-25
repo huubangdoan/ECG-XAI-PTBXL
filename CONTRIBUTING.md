@@ -74,7 +74,7 @@ Check every item before you ask for a review:
 - Never commit data. `.gitignore` excludes `data/raw/`, `data/processed/`, `data/interim/`, `artifacts/` and binary array and checkpoint files.
 - Never tune on test. Select thresholds, hyperparameters and checkpoints on val. Use test only for the final report.
 - Fit every statistic (normalization, imputation, thresholds) on the split that the contract names: train for normalization, val for thresholds.
-- Do not change a processed dataset in place. A changed data decision gets a new decision record and a new `ptbxl_100hz_vN` directory. See "How to change a contract" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- Do not change a processed dataset in place. A changed data decision gets a new decision record and a new `ptbxl_100hz_vN` directory. See "How to change a contract" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). `--force` rebuilds the current version in place. Use it only to repair a build with unchanged decisions.
 
 ## Notebook rules
 
