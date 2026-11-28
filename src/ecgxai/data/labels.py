@@ -67,6 +67,84 @@ def aggregate_diagnostic_superclasses(
     return [name for name in target_classes if name in found]
 
 
+def aggregate_diagnostic_subclasses(
+    scp_codes: Mapping[str, float],
+    code_to_sub: Mapping[str, str],
+    min_likelihood: float = 0,
+) -> list[str]:
+    """Return unique diagnostic subclasses in alphabetical order, with optional report filtering."""
+    found = {
+        code_to_sub[code]
+        for code, likelihood in scp_codes.items()
+        if code in code_to_sub and (min_likelihood == 0 or float(likelihood) >= min_likelihood)
+    }
+    return sorted(found)
+
+
+def get_subclasses_by_superclass(
+    scp_df: pd.DataFrame,
+    target_classes: Sequence[str] = SUPERCLASSES,
+) -> dict[str, list[str]]:
+    """Return a mapping from each diagnostic superclass to its unique diagnostic subclasses."""
+    diagnostic = scp_df.loc[
+        scp_df["diagnostic"].eq(1)
+        & scp_df["diagnostic_class"].notna()
+        & scp_df["diagnostic_subclass"].notna()
+    ]
+    return {
+        sc: sorted(
+            diagnostic.loc[diagnostic["diagnostic_class"].eq(sc), "diagnostic_subclass"].unique().tolist()
+        )
+        for sc in target_classes
+    }
+
+
+def build_subclass_matrix(
+    scp_codes_series: pd.Series,
+    statements: pd.DataFrame,
+    min_likelihood: float = 0,
+    target_classes: Sequence[str] = SUPERCLASSES,
+) -> tuple[pd.DataFrame, dict[str, list[str]]]:
+    """Return a binary indicator matrix for all subclasses and the subclass-by-superclass dict.
+
+    Parameters
+    ----------
+    scp_codes_series : pd.Series
+        Series containing parsed dicts or string literal representations of SCP codes per ECG.
+    statements : pd.DataFrame
+        Table loaded from scp_statements.csv.
+    min_likelihood : float, default 0
+        Minimum likelihood cutoff to consider an SCP statement present.
+    target_classes : Sequence[str]
+        Canonical ordered diagnostic superclasses.
+
+    Returns
+    -------
+    tuple[pd.DataFrame, dict[str, list[str]]]
+        A binary indicator DataFrame of shape (N, num_subclasses) and a dict mapping each
+        superclass to its list of diagnostic subclasses.
+    """
+    _, code_to_sub = get_diagnostic_mappings(statements)
+    subclasses_by_super = get_subclasses_by_superclass(statements, target_classes)
+    all_subclasses = [sub for sc in target_classes for sub in subclasses_by_super.get(sc, [])]
+
+    def _extract_record(raw: object, ecg_id: object) -> set[str]:
+        try:
+            parsed = parse_scp_codes(raw)
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"ecg_id {ecg_id}: invalid scp_codes ({exc})") from exc
+        return set(aggregate_diagnostic_subclasses(parsed, code_to_sub, min_likelihood))
+
+    records_subclasses = [
+        _extract_record(raw, ecg_id) for ecg_id, raw in scp_codes_series.items()
+    ]
+    subclass_matrix = pd.DataFrame(
+        {sub: [int(sub in s) for s in records_subclasses] for sub in all_subclasses},
+        index=scp_codes_series.index,
+    )
+    return subclass_matrix, subclasses_by_super
+
+
 def encode_multilabel_vector(
     superclasses: Sequence[str], target_classes: Sequence[str] = SUPERCLASSES,
 ) -> np.ndarray:
