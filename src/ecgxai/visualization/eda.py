@@ -191,7 +191,9 @@ def plot_superclass_combinations(
     count_axis.spines[["top", "right"]].set_visible(False)
     for position, row in combinations_table.iterrows():
         active = [index for index, name in enumerate(superclasses) if row[name] == 1]
-        membership_axis.scatter([position] * len(superclasses), range(len(superclasses)), s=60, color="lightgray")
+        membership_axis.scatter(
+            [position] * len(superclasses), range(len(superclasses)), s=60, color="lightgray"
+        )
         membership_axis.scatter([position] * len(active), active, s=60, color="black", zorder=3)
         membership_axis.plot([position] * len(active), active, color="black", zorder=2)
     totals = labels.sum()
@@ -252,7 +254,8 @@ def plot_cooccurrence_lift(results: pd.DataFrame) -> Figure:
     )
     axis.axvline(1, color="red", linestyle="--")
     axis.set_xscale("log")
-    axis.set_yticks(y_values, [f"{name} (n={count})" for name, count in zip(plotted["combo"], plotted["n"])])
+    tick_labels = [f"{name} (n={count})" for name, count in zip(plotted["combo"], plotted["n"], strict=True)]
+    axis.set_yticks(y_values, tick_labels)
     axis.set_xlabel("Lift (95% CrI), log scale")
     axis.set_title("Higher-order co-occurrence vs independence")
     figure.tight_layout()
