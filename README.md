@@ -11,14 +11,14 @@ This project classifies 12-lead ECGs from PTB-XL 1.0.3 into five diagnostic supe
 | 02 | Audit signals | Done, verified on the full dataset |
 | 03 | Build arrays | Done, verified on the full dataset |
 | 04 | Verify dataset | Done, verified on the full dataset |
-| 05 | Train | Implemented and unit-tested; not yet run on real data |
-| 06 | Evaluate | Implemented and unit-tested; not yet run on real data |
-| 07 | Explain (Integrated Gradients) | Implemented and unit-tested; not yet run on real data |
-| 08 | Verify explanations (occlusion) | Implemented and unit-tested; not yet run on real data |
-| 09 | Error analysis | Implemented and unit-tested; not yet run on real data |
+| 05 | Train | Done, run on the full dataset |
+| 06 | Evaluate | Done, run on the full dataset |
+| 07 | Explain (Integrated Gradients) | Done, run on the full dataset |
+| 08 | Verify explanations (occlusion) | Done, run on the full dataset |
+| 09 | Error analysis | Done, run on the full dataset |
 | app | Interactive viewer | Planned (PROJECT_PROPOSAL step 7); not implemented yet |
 
-The repository has no model results yet. The app has no code, command, configuration or output.
+First full run (seed 42, test fold): macro AUROC 0.925, macro AUPRC 0.820, macro F1 0.741. The occlusion test supports the Integrated Gradients attributions (one-sided Wilcoxon p = 6.6e-6, 98 patients). The full report is in [docs/RESULTS.md](docs/RESULTS.md), with a Vietnamese version in [docs/RESULTS.vi.md](docs/RESULTS.vi.md). The app has no code, command, configuration or output.
 
 ## Pipeline overview
 
@@ -393,7 +393,7 @@ Details are in [CONTRIBUTING.md](CONTRIBUTING.md) and decision D6 in [docs/DATA_
 - The occlusion test checks one simple relation between attributions and model output. It does not validate the full heatmap.
 - Labels come from PTB-XL annotations, not from confirmed clinical diagnoses. Decision D1 counts a class as positive even when its SCP likelihood is 0, so some positives are uncertain.
 - Quality annotations are incomplete. An ECG without a QC flag can still contain noise.
-- Stages 05-09 have not run on real data yet. This README reports no model performance.
+- The reported results come from one training run with seed 42, without repeated seeds or confidence intervals.
 
 ## Citation and license
 
