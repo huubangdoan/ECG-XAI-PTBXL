@@ -1,4 +1,4 @@
-"""Run directory and artifact paths shared by stages 05 through 09."""
+"""Run directory and artifact paths shared by stages 05 through 10."""
 
 import re
 from dataclasses import dataclass
@@ -108,10 +108,19 @@ class RunPaths:
         suffix = "json" if kind == "summary" else "csv"
         return self.root / "error_analysis" / f"{_split(split)}_{kind}.{suffix}"
 
+    def atlas(self, split: str, kind: str) -> Path:
+        """Return a stage 10 table, summary or figure path for a split."""
+        suffixes = {"pairs": "csv", "cells": "csv", "beat_profile": "csv", "summary": "json",
+                    "atlas": "png", "beat": "png"}
+        if kind not in suffixes:
+            raise ValueError(f"kind: expected one of {tuple(suffixes)}")
+        return self.root / "xai_atlas" / f"{_split(split)}_{kind}.{suffixes[kind]}"
+
     def make_dirs(self) -> None:
         """Create the artifact directories for writers in each stage."""
         for directory in (
             "checkpoints", "predictions", "metrics", "figures", "xai_verification", "error_analysis",
+            "xai_atlas",
         ):
             (self.root / directory).mkdir(parents=True, exist_ok=True)
         for split in SPLITS:

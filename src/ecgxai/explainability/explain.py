@@ -164,6 +164,7 @@ def explain_run(
         "baseline": xai.baseline, "n_steps": xai.n_steps, "seed": xai.seed, "ecg_ids": ids,
     }
     index_path, sidecar = paths.attribution_index(split), attribution_sidecar(paths, split)
+    paths.atlas(split, "summary").unlink(missing_ok=True)
     index_path.unlink(missing_ok=True)
     sidecar.unlink(missing_ok=True)
     paths.occlusion_summary(split).unlink(missing_ok=True)
