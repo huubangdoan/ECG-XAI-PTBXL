@@ -1,0 +1,47 @@
+{
+  "split": "test",
+  "n_ecgs": 2158,
+  "thresholds": {
+    "NORM": 0.5,
+    "MI": 0.3,
+    "STTC": 0.4,
+    "CD": 0.6,
+    "HYP": 0.2
+  },
+  "errors_per_class": {
+    "NORM": {
+      "FP": 195,
+      "FN": 92
+    },
+    "MI": {
+      "FP": 139,
+      "FN": 144
+    },
+    "STTC": {
+      "FP": 182,
+      "FN": 95
+    },
+    "CD": {
+      "FP": 100,
+      "FN": 140
+    },
+    "HYP": {
+      "FP": 126,
+      "FN": 95
+    }
+  },
+  "by_any_qc_flag": {
+    "false": {
+      "n_ecgs": 2087,
+      "error_count": 1262,
+      "decision_count": 10435,
+      "error_rate": 0.12093914710110205
+    },
+    "true": {
+      "n_ecgs": 71,
+      "error_count": 46,
+      "decision_count": 355,
+      "error_rate": 0.1295774647887324
+    }
+  }
+}
