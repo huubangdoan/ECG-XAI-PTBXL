@@ -9,6 +9,7 @@ Bản tiếng Anh: [RESULTS.md](RESULTS.md).
 - Ở bước 08, che đoạn có IG cao nhất làm xác suất giảm nhiều hơn che đoạn ngẫu nhiên (0,028 so với 0,012, kiểm định Wilcoxon một phía, p = 6,6 × 10⁻⁶). Khi che trên mọi nhịp, mức giảm logit của QRS vượt đối chứng khớp thời gian ở mọi lớp với cả hai cách điền, còn T chỉ vượt đối chứng ở NORM. Với STTC, che ST hoặc T làm logit giảm ít hơn đối chứng.
 - Hệ số làm giàu của cửa sổ QRS nằm trong khoảng 2,7-4,0 ở mọi lớp. IG với baseline 0 có xu hướng bám theo biên độ tín hiệu, nên ưu tiên phức bộ QRS.
 - HYP nổi bật ở V5, V1 và V6. CD tập trung ở V1, III và aVF, với đường cong theo nhịp rộng nhất. Chỉ NORM có hệ số làm giàu của cửa sổ T lớn hơn 1. Tỷ phần attribution trong cửa sổ ST của STTC, CD và HYP gấp 2,1-2,3 lần NORM.
+- Mạng hoàn toàn ngẫu nhiên vẫn cho hệ số làm giàu QRS 2,99-3,22, còn biên độ đầu vào cho 2,46-2,83. Riêng ở NORM, hệ số làm giàu T cao hơn với trọng số đã huấn luyện (1,20) so với cả hai đối chứng (0,90 và 1,02).
 
 ## Tóm tắt
 
@@ -22,7 +23,7 @@ PTB-XL là bộ dữ liệu ECG 12 chuyển đạo công khai lớn, có nhãn c
 - **RQ2 (giải thích).** Với mỗi lớp được dự đoán, chuyển đạo và khoảng thời gian nào nhận attribution IG cao?
 - **RQ3 (kiểm chứng).** Khi bị che, vùng có attribution IG cao có làm thay đổi đầu ra của model nhiều hơn vùng đối chứng không?
 
-Tài liệu này báo cáo lần chạy đầu tiên của toàn bộ pipeline (bước 00-11) trên toàn bộ dữ liệu. Ứng dụng tương tác (bước 7 của đề cương) không nằm trong lần chạy này. Xem bài báo đầy đủ tại [PAPER.md](PAPER.md).
+Tài liệu này báo cáo lần chạy đầu tiên của toàn bộ pipeline (bước 00-12) trên toàn bộ dữ liệu. Ứng dụng tương tác (bước 7 của đề cương) không nằm trong lần chạy này. Xem bài báo đầy đủ tại [PAPER.md](PAPER.md).
 
 ## 2. Dữ liệu
 
@@ -47,7 +48,7 @@ Cách chia tập theo đúng đề xuất của PTB-XL, và không bệnh nhân 
 
 ### 3.1 Pipeline
 
-Pipeline gồm mười hai bước (00-11). Mỗi bước là một script trong `scripts/`, đọc đầu ra của các bước trước và ghi đầu ra của riêng nó. Sơ đồ đọc theo hình chữ S: trái sang phải, rồi phải sang trái, rồi lại trái sang phải.
+Pipeline gồm mười ba bước (00-12). Mỗi bước là một script trong `scripts/`, đọc đầu ra của các bước trước và ghi đầu ra của riêng nó. Sơ đồ đọc theo hình chữ S: trái sang phải, rồi phải sang trái, rồi lại trái sang phải.
 
 ```mermaid
 flowchart TB
@@ -62,11 +63,12 @@ flowchart TB
     subgraph R3["Giải thích và phân tích"]
         direction LR
         s07["07 Giải thích<br/>Integrated Gradients"] --> s08["08 Kiểm chứng giải thích<br/>thí nghiệm che"] --> s09["09 Phân tích lỗi<br/>theo nhóm"] --> s10["10 Bản đồ attribution<br/>chuyển đạo x cửa sổ quanh R"] --> s11["11 Che theo cửa sổ<br/>đối chứng khớp thời gian"]
+        s10 --> s12["12 Kiểm tra sanity<br/>ngẫu nhiên hóa tham số"]
     end
     R1 --> R2 --> R3
 ```
 
-*Hình 1. Pipeline từ chuẩn bị dữ liệu đến thí nghiệm che theo cửa sổ.*
+*Hình 1. Pipeline từ chuẩn bị dữ liệu đến thí nghiệm che theo cửa sổ và kiểm tra sanity.*
 
 Mỗi tập dữ liệu có đúng một vai trò. Chỉ tập train được dùng để học trọng số và thống kê chuẩn hóa. Chỉ tập validation được dùng để chọn checkpoint và ngưỡng. Tập test chỉ được dùng một lần, cho metrics cuối cùng và phân tích lỗi.
 
@@ -133,6 +135,10 @@ Với baseline 0, attribution bằng giá trị đầu vào nhân với gradient
 ### 3.10 Che theo cửa sổ
 
 Bước 11 xét các cặp dương tính thật trên tập validation có ít nhất 3 nhịp được phát hiện và tỷ phần IG hữu hạn, đồng thời kiểm tra xác suất ban đầu tính lại bằng float32 với dung sai 1e-3 so với giá trị đã công bố. Chúng tôi che từng cửa sổ tính từ đỉnh R trên tất cả các nhịp và chuyển đạo cùng lúc, rồi điền 0 hoặc nội suy tuyến tính. Với mỗi cách điền, mức giảm logit vượt đối chứng bằng mức giảm khi che cửa sổ trừ mức giảm trung bình của năm đối chứng tạo bằng cách dịch vòng cùng mặt nạ. Chúng tôi lấy trung bình theo bệnh nhân và tính khoảng tin cậy 95% bằng bootstrap lấy mẫu lại theo bệnh nhân. Chúng tôi dùng kiểm định hạng có dấu Wilcoxon một phía và hiệu chỉnh Holm cho 60 kiểm định. Với từng cặp, chúng tôi tính hệ số Spearman rho giữa tỷ phần IG và mức giảm logit trước khi trừ đối chứng, riêng theo cửa sổ và theo chuyển đạo, trong đó mỗi chuyển đạo được che riêng suốt bản ghi.
+
+### 3.11 Kiểm tra sanity
+
+Bước 12 dùng lại các cặp đủ điều kiện ở bước 11 và so sánh IG đã lưu ở bước 07 (`trained`) với IG tính lại để kiểm tra độ chính xác số học (`trained_recomputed`, float32, tắt TF32 và autocast). Chúng tôi khởi tạo lại lần lượt head, các stage từ 4 đến 1 rồi đến stem, với seed 42001-42006 theo thứ tự và đặt lại cả thống kê của BatchNorm ở mỗi mức. Mỗi mức giữ lại các thay đổi trước đó, nên ở stem toàn bộ trọng số đã được khởi tạo lại, còn đối chứng `amplitude` chỉ dùng giá trị tuyệt đối của đầu vào đã chuẩn hóa z-score ($|x|$). Với baseline 0, 50 bước tích phân, seed 42 và batch nội bộ 64 như ở bước 07, chúng tôi so sánh từng bản đồ với IG đã lưu bằng tương quan hạng Spearman theo giá trị tuyệt đối, theo giá trị có dấu và theo tổng attribution dương trong từng ô chuyển đạo × cửa sổ. Với mỗi đối chứng, chúng tôi tính hệ số làm giàu theo bệnh nhân như ở bước 10 và lấy mẫu lại theo bệnh nhân 1.000 lần.
 
 ## 4. Kết quả
 
@@ -344,6 +350,60 @@ Cả 2.267 trong số 2.267 cặp dương tính thật đều đủ điều ki�
 
 Với cả hai cách điền, chỉ cửa sổ QRS cho mức giảm logit vượt đối chứng ở mọi lớp (0,98-3,25 đơn vị logit, p sau hiệu chỉnh Holm ≤ 7,3e-26, 79-99% số cặp có chênh lệch dương). Chỉ ở NORM, cửa sổ T cũng vượt đối chứng, và khi nội suy, T vượt đối chứng nhiều hơn QRS về giá trị tuyệt đối (2,88 so với 2,49), nhưng QRS cao hơn trên mỗi đơn vị thời gian (19,8 so với 12,3). Ở STTC, che ST hoặc T làm logit giảm ít hơn đối chứng, còn ở HYP, chênh lệch âm ở cả ST và T không ủng hộ cách diễn giải theo kiểu tái cực “strain”. Mức giảm vượt đối chứng ở QRS của HYP phù hợp với tiêu chuẩn điện thế, còn CD có chênh lệch lớn nhất ở QRS khi nội suy (3,25 [3,06 đến 3,44]), phù hợp với QRS rộng hoặc bất thường. Ở MI, chỉ QRS vượt đối chứng, còn che ST hoặc T bằng cách điền 0 làm logit tăng nhẹ, phù hợp với nhồi máu cũ.
 
+### 4.9 Kiểm tra ngẫu nhiên hóa tham số
+
+Bước 12 xét đủ 2.267/2.267 cặp (ECG, lớp) dương tính thật đủ điều kiện trên tập validation, đúng các cặp ở bước 11 (1.865 ECG, 1.689 bệnh nhân, không loại cặp nào).
+
+*Bảng 16. Tương quan hạng Spearman giữa giá trị tuyệt đối của attribution ở từng mẫu và giá trị tuyệt đối của IG đã lưu (`rho_abs`), trung vị [q25, q75] trên các cặp.*
+
+| Lớp | Số cặp / bệnh nhân | trained_recomputed | head | stage4 | stage3 | stage2 | stage1 | stem | amplitude |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| NORM | 863 / 818 | 1,00 [1,00 đến 1,00] | 0,65 [0,63 đến 0,68] | 0,54 [0,52 đến 0,57] | 0,52 [0,50 đến 0,55] | 0,51 [0,49 đến 0,53] | 0,51 [0,49 đến 0,53] | 0,50 [0,48 đến 0,52] | 0,67 [0,65 đến 0,69] |
+| MI | 410 / 369 | 1,00 [1,00 đến 1,00] | 0,65 [0,62 đến 0,68] | 0,58 [0,56 đến 0,60] | 0,54 [0,52 đến 0,57] | 0,52 [0,50 đến 0,55] | 0,53 [0,50 đến 0,55] | 0,51 [0,49 đến 0,54] | 0,66 [0,64 đến 0,69] |
+| STTC | 440 / 397 | 1,00 [1,00 đến 1,00] | 0,64 [0,61 đến 0,67] | 0,62 [0,59 đến 0,64] | 0,53 [0,51 đến 0,55] | 0,54 [0,52 đến 0,57] | 0,54 [0,52 đến 0,57] | 0,52 [0,50 đến 0,54] | 0,69 [0,67 đến 0,71] |
+| CD | 378 / 338 | 1,00 [1,00 đến 1,00] | 0,61 [0,58 đến 0,64] | 0,57 [0,55 đến 0,59] | 0,55 [0,52 đến 0,57] | 0,54 [0,51 đến 0,56] | 0,54 [0,52 đến 0,57] | 0,53 [0,50 đến 0,55] | 0,68 [0,65 đến 0,70] |
+| HYP | 176 / 161 | 1,00 [1,00 đến 1,00] | 0,60 [0,57 đến 0,63] | 0,58 [0,55 đến 0,61] | 0,55 [0,52 đến 0,58] | 0,55 [0,51 đến 0,58] | 0,55 [0,51 đến 0,58] | 0,52 [0,48 đến 0,55] | 0,69 [0,65 đến 0,72] |
+
+*Bảng 17. Hệ số làm giàu theo cửa sổ cho từng đối chứng, trung bình theo bệnh nhân [khoảng tin cậy 95% từ bootstrap theo bệnh nhân ở bước 12].*
+
+| Lớp | Cửa sổ | trained | stem | amplitude |
+| --- | --- | --- | --- | --- |
+| NORM | QRS | 3,09 [3,04 đến 3,13] | 3,08 [3,04 đến 3,12] | 2,46 [2,43 đến 2,49] |
+| NORM | ST | 0,42 [0,41 đến 0,43] | 0,58 [0,57 đến 0,59] | 0,70 [0,69 đến 0,71] |
+| NORM | T | 1,20 [1,18 đến 1,22] | 0,90 [0,89 đến 0,92] | 1,02 [1,01 đến 1,04] |
+| MI | QRS | 3,99 [3,89 đến 4,10] | 3,20 [3,11 đến 3,29] | 2,55 [2,48 đến 2,61] |
+| MI | ST | 0,51 [0,49 đến 0,54] | 0,66 [0,65 đến 0,68] | 0,84 [0,82 đến 0,86] |
+| MI | T | 0,48 [0,45 đến 0,50] | 0,74 [0,72 đến 0,76] | 0,88 [0,86 đến 0,90] |
+| STTC | QRS | 2,85 [2,76 đến 2,93] | 3,03 [2,95 đến 3,10] | 2,68 [2,61 đến 2,74] |
+| STTC | ST | 0,80 [0,77 đến 0,82] | 0,77 [0,76 đến 0,79] | 0,87 [0,85 đến 0,88] |
+| STTC | T | 0,89 [0,86 đến 0,93] | 0,71 [0,69 đến 0,72] | 0,79 [0,78 đến 0,81] |
+| CD | QRS | 3,51 [3,40 đến 3,61] | 2,99 [2,91 đến 3,07] | 2,60 [2,54 đến 2,66] |
+| CD | ST | 0,82 [0,78 đến 0,86] | 0,75 [0,72 đến 0,77] | 0,84 [0,82 đến 0,86] |
+| CD | T | 0,49 [0,48 đến 0,51] | 0,82 [0,80 đến 0,84] | 0,92 [0,90 đến 0,94] |
+| HYP | QRS | 2,69 [2,58 đến 2,82] | 3,22 [3,10 đến 3,34] | 2,83 [2,73 đến 2,93] |
+| HYP | ST | 0,93 [0,87 đến 0,98] | 0,76 [0,73 đến 0,79] | 0,85 [0,82 đến 0,87] |
+| HYP | T | 0,93 [0,89 đến 0,97] | 0,77 [0,73 đến 0,80] | 0,87 [0,83 đến 0,90] |
+
+Hệ số làm giàu của `trained_recomputed` trùng với `trained` đến hai chữ số thập phân ở mọi ô. Bước 12 lấy mẫu lại riêng cho bootstrap. Với trọng số đã huấn luyện, các giá trị trung bình khớp với bước 10, còn các khoảng tin cậy có thể lệch nhẹ.
+
+![Hình 8](figures/results/val_sanity.png)
+
+*Hình 8. Mỗi ô biểu diễn một lớp trên tập validation. Hàng trên cho thấy hệ số làm giàu theo cửa sổ ở từng đối chứng. Hàng dưới cho thấy tương quan hạng Spearman theo giá trị tuyệt đối của attribution so với IG đã lưu. Các điểm là trung vị và các thanh biểu thị khoảng tứ phân vị.*
+
+Khi tính lại IG với trọng số đã huấn luyện, trung vị `rho_abs` theo lớp là 0,9997-0,9998 (q25 ≥ 0,9995), trung vị `rho_signed` là 0,9999 và trung vị `rho_cell` là 1,0000. Ở mọi lớp và cửa sổ, hệ số làm giàu trung bình lệch không quá 0,0003 so với IG đã lưu. Ảnh hưởng của việc đổi từ TF32 sang float32 là không đáng kể so với mức giảm ít nhất 0,35 của trung vị `rho_abs` khi khởi tạo lại trọng số.
+
+Thứ hạng theo giá trị có dấu nhạy với trọng số trong lần ngẫu nhiên hóa này. Trung vị `rho_signed` theo lớp nằm trong khoảng -0,43 đến 0,38 sau khi khởi tạo lại head, -0,04 đến 0,04 ở stage 2, -0,01 đến 0,02 ở stage 1 và -0,01 đến 0,00 ở stem.
+
+Thứ hạng theo giá trị tuyệt đối được giữ lại một phần. Trung vị `rho_abs` theo lớp là 0,60-0,65 sau khi khởi tạo lại head, 0,50-0,53 ở stem và 0,50-0,65 khi xét tất cả các mức ngẫu nhiên hóa. Đối chứng chỉ dùng biên độ cho kết quả 0,66-0,69, cao hơn mọi trung vị theo lớp ở các mức này. Kết quả phù hợp với việc thừa số đầu vào $x$ vẫn có mặt trong IG khi dùng baseline 0, bất kể trọng số. Các hệ số tương quan này không cho biết biên độ giải thích được bao nhiêu phần của thứ hạng. Thứ hạng các ô chuyển đạo × cửa sổ theo tổng attribution dương cũng ít thay đổi. Trung vị `rho_cell` theo lớp là 0,74-0,91 ở các mức ngẫu nhiên hóa và 0,81-0,89 khi chỉ dùng biên độ.
+
+Hệ số làm giàu QRS theo lớp là 2,69-3,99 với trọng số đã huấn luyện, 2,99-3,22 với mạng hoàn toàn ngẫu nhiên và 2,46-2,83 khi chỉ dùng biên độ. Vì vậy, riêng hệ số QRS gần 3 chưa đủ để kết luận model đã học được gì. Hai đối chứng không định lượng được biên độ làm tăng tỷ phần QRS của model đã huấn luyện bao nhiêu, cũng không tách được ảnh hưởng của biên độ khỏi ảnh hưởng của kiến trúc. Bằng chứng cho thấy model dựa vào QRS đến từ thí nghiệm che không dùng gradient ở bước 11.
+
+So với giá trị ở stem, ước lượng điểm của hệ số QRS với trọng số đã huấn luyện cao hơn ở MI (3,99 [3,89 đến 4,10] so với 3,20 [3,11 đến 3,29]) và CD (3,51 [3,40 đến 3,61] so với 2,99 [2,91 đến 3,07]). Hai giá trị gần nhau ở NORM (3,09 so với 3,08). Giá trị với trọng số đã huấn luyện thấp hơn ở STTC (2,85 so với 3,03) và HYP (2,69 so với 3,22). Các so sánh này chỉ mô tả một lần ngẫu nhiên hóa tích lũy. Khoảng tin cậy được tính riêng cho từng đối chứng, nên không dùng để kiểm định chênh lệch theo cặp.
+
+Hệ số làm giàu QRS không tăng hay giảm đều qua các mức. Khoảng giá trị giữa các lớp là 1,75-2,66 ở stage 4, 1,75-2,29 ở stage 3, 2,86-3,34 ở stage 1 và 2,99-3,22 ở stem. Riêng STTC tăng từ 2,58 ở head lên 2,66 ở stage 4 rồi giảm còn 1,75 ở stage 3.
+
+Một số khác biệt ở ST và T rõ hơn với trọng số đã huấn luyện. Ở NORM, hệ số làm giàu T là 1,20 [1,18 đến 1,22] với trọng số đã huấn luyện, 0,90 ở stem và 1,02 khi chỉ dùng biên độ. Thí nghiệm che ở bước 11 cũng xác nhận model dùng sóng T làm bằng chứng cho NORM. Ở MI và CD, hệ số T lần lượt là 0,48 và 0,49 với trọng số đã huấn luyện, so với 0,74 và 0,82 ở stem. Ở NORM, hệ số ST là 0,42 với trọng số đã huấn luyện, 0,58 ở stem và 0,70 khi chỉ dùng biên độ. Khi lấy hệ số làm giàu ST trung bình của từng lớp STTC, CD và HYP chia cho giá trị của NORM, tỷ số là 1,90-2,21 với trọng số đã huấn luyện, 1,29-1,34 ở stem và 1,21-1,24 khi chỉ dùng biên độ.
+
 ## 5. Thảo luận
 
 **RQ1.** ResNet1D phân loại năm superclass với macro AUROC 0,925 và macro AUPRC 0,820 trên tập test, nằm trong khoảng của benchmark PTB-XL. NORM là lớp dễ nhất. HYP là lớp khó nhất: ít ca dương nhất (262 ca trong test), AUPRC thấp nhất (0,669) và ngưỡng chọn trên validation thấp nhất (0,20). Phân tích lỗi cho thấy model nghiêng về dự đoán NORM và STTC (FP nhiều hơn FN), và hay bỏ sót CD (FN nhiều hơn FP).
@@ -351,6 +411,8 @@ Với cả hai cách điền, chỉ cửa sổ QRS cho mức giảm logit vượ
 **RQ2.** IG với baseline 0 có xu hướng bám theo biên độ, nên QRS chiếm ưu thế ở mọi lớp [8, 9]. Khác biệt giữa các lớp thể hiện khi so sánh tỷ phần với NORM. Tỷ phần attribution trong cửa sổ ST của STTC, CD và HYP gấp 2,1-2,3 lần NORM. HYP làm nổi bật V5, V1 và V6, các chuyển đạo dùng trong tiêu chuẩn điện thế Sokolow-Lyon [10]. CD nhấn mạnh V1 và các chuyển đạo vùng dưới III và aVF, còn đường cong theo nhịp rộng hơn phù hợp với QRS kéo dài trong rối loạn dẫn truyền. MI phù hợp một phần với tiêu chuẩn ECG vì attribution tập trung mạnh ở vùng QRS, tương ứng với những thay đổi khi nhồi máu đã hình thành. STTC ít phù hợp nhất, với hệ số làm giàu của ST và T dưới 1 dù tỷ phần ST cao hơn NORM. Thí nghiệm che xác nhận model dựa vào QRS và dùng sóng T làm bằng chứng cho NORM, còn kết quả ở STTC không ủng hộ việc model dựa chủ yếu vào ST hay T. Các nghiên cứu trước về attribution trên ECG là cơ sở để so sánh trên toàn tập và kiểm tra thêm độ tin cậy [6, 7].
 
 **RQ3.** Che đoạn có attribution cao làm xác suất giảm gấp 2,3 lần so với che đoạn đối chứng (p = 6,6 × 10⁻⁶ trên 98 bệnh nhân). Khi che mọi nhịp với cả hai cách điền, chỉ QRS vượt đối chứng ở mọi lớp (7,2-24,1 đơn vị logit trên mỗi đơn vị thời gian). Phép thử không dùng gradient xác nhận model dựa vào QRS, dù biên độ có thể làm tăng tỷ phần IG. Với STTC, che ST hoặc T có tác động nhỏ hơn đối chứng, nên model chủ yếu dựa vào QRS, có thể do biến đổi QRS đi kèm biến đổi ST-T. Trung vị rho theo cửa sổ là 0,26-0,83 khi điền 0 (thấp nhất ở MI) và 0,14-0,66 khi nội suy (thấp nhất ở STTC, 0,14 so với 0,26 ở MI). Theo chuyển đạo, trung vị rho là 0,38-0,65. Mọi kiểm định Wilcoxon một phía cho tương quan hạng (Bảng 15) đều có p < 1e-14.
+
+Hệ số làm giàu QRS gần 3 cũng xuất hiện với mạng hoàn toàn ngẫu nhiên, nên riêng giá trị này chưa cho biết model đã học được gì. Hệ số làm giàu T ở NORM và tỷ số hệ số làm giàu ST của STTC, CD và HYP so với NORM đều cao hơn với trọng số đã huấn luyện so với cả hai đối chứng. Vì QRS vẫn có hệ số cao khi không dùng trọng số đã huấn luyện, báo cáo chỉ nên dùng một vùng làm bằng chứng cho dự đoán khi có khác biệt so với nhóm đối chiếu và thí nghiệm che xác nhận vai trò của vùng đó.
 
 **Overfit.** Validation loss bắt đầu tăng sau epoch 12, trong khi validation AUROC gần như đi ngang. Dừng sớm và cách chọn checkpoint đã xử lý được việc này, nhưng các lần chạy sau có thể thử regularization mạnh hơn hoặc tăng cường dữ liệu (data augmentation).
 
@@ -363,7 +425,8 @@ Với cả hai cách điền, chỉ cửa sổ QRS cho mức giảm logit vượ
 - **Tập dùng để lập bản đồ.** Bản đồ dùng tập validation, cũng là tập dùng để chọn checkpoint và ngưỡng.
 - **Phạm vi.** Lần chạy này chỉ dùng tín hiệu chưa lọc ở 100 Hz và một kiến trúc. Biến thể đã lọc và ứng dụng tương tác là việc của các bước sau.
 - **Che theo cửa sổ.** Mặt nạ đối chứng sau khi dịch vòng có thể trùng với sóng khác, kể cả QRS. Chênh lệch âm nghĩa là logit giảm ít hơn so với mức giảm trung bình khi đặt cùng mặt nạ ở vị trí khác. Tín hiệu sau khi che nằm ngoài phân phối. Hai cách điền cho cùng tập cửa sổ có chênh lệch dương trong từng lớp và đều xếp QRS đầu tiên theo chênh lệch trên mỗi đơn vị thời gian ở mọi lớp. Sự nhất quán này làm giảm bớt lo ngại về cách điền. Mức giảm logit chưa được hiệu chuẩn để so sánh giữa các lớp.
-- **Thí nghiệm đang chờ.** Còn hai phép thử là kiểm tra độ tin cậy bằng cách ngẫu nhiên hóa tham số và kiểm tra độ bền với nhiễu.
+- **Ngẫu nhiên hóa tham số.** Chúng tôi chỉ chạy một chuỗi ngẫu nhiên hóa tích lũy với một seed gốc, chưa thử khởi tạo lại từng lớp mạng độc lập hay lặp lại cả chuỗi với seed khác. Các khoảng tin cậy chỉ mô tả từng đối chứng riêng lẻ.
+- **Thí nghiệm đang chờ.** Chỉ còn phép thử độ bền với nhiễu.
 - **Mục đích sử dụng.** Đây là code nghiên cứu. Không dùng cho quyết định lâm sàng.
 
 ## 7. Khả năng tái lập
@@ -381,13 +444,14 @@ python scripts/08_verify_explanations.py --run-dir artifacts/runs/ptbxl_raw_v1 -
 python scripts/09_error_analysis.py --run-dir artifacts/runs/ptbxl_raw_v1 --split test --top-k 10
 python scripts/10_attribution_atlas.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml
 python scripts/11_window_occlusion.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
+python scripts/12_sanity_check.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
 ```
 
 Huấn luyện trên GPU không cho kết quả giống hệt nhau tới từng bit giữa các phần cứng và phiên bản thư viện khác nhau, nên chạy lại có thể lệch nhẹ ở các chữ số cuối.
 
 ## 8. Kết luận
 
-Toàn bộ pipeline đã chạy đầu-cuối trên PTB-XL. Một ResNet1D 3,9 triệu tham số đạt macro AUROC 0,925 trên tập test, tương đương benchmark đã công bố. Thí nghiệm che xác nhận Integrated Gradients làm nổi bật những phần tín hiệu mà model thực sự sử dụng. Heatmap cũng cho thấy attribution có thể rơi vào nhiễu, nên cần đọc cẩn thận. Bản đồ trên tập validation cho thấy QRS chiếm ưu thế, phù hợp với xu hướng IG dùng baseline 0 bám theo biên độ, đồng thời cho thấy khác biệt giữa các lớp về chuyển đạo, cửa sổ và đường cong theo nhịp. Che trên mọi nhịp xác nhận model dựa vào QRS ở mọi lớp và dùng sóng T làm bằng chứng cho NORM, còn ở STTC, mức giảm logit khi che ST hoặc T thấp hơn đối chứng khớp thời gian. Các bước tiếp theo là ứng dụng xem kết quả tương tác, chạy lặp nhiều seed, ablation với tín hiệu đã lọc, và kiểm tra độ bền với nhiễu.
+Toàn bộ pipeline đã chạy đầu-cuối trên PTB-XL. Một ResNet1D 3,9 triệu tham số đạt macro AUROC 0,925 trên tập test, tương đương benchmark đã công bố. Thí nghiệm che xác nhận Integrated Gradients làm nổi bật những phần tín hiệu mà model thực sự sử dụng. Heatmap cũng cho thấy attribution có thể rơi vào nhiễu, nên cần đọc cẩn thận. Bản đồ trên tập validation cho thấy QRS chiếm ưu thế, phù hợp với xu hướng IG dùng baseline 0 bám theo biên độ, đồng thời cho thấy khác biệt giữa các lớp về chuyển đạo, cửa sổ và đường cong theo nhịp. Che trên mọi nhịp xác nhận model dựa vào QRS ở mọi lớp và dùng sóng T làm bằng chứng cho NORM, còn ở STTC, mức giảm logit khi che ST hoặc T thấp hơn đối chứng khớp thời gian. Cả mạng hoàn toàn ngẫu nhiên lẫn biên độ đầu vào đều cho hệ số làm giàu QRS cao, còn hệ số làm giàu T ở NORM và tỷ số hệ số làm giàu ST của STTC, CD và HYP so với NORM đều cao hơn khi dùng trọng số đã huấn luyện. Các bước tiếp theo là ứng dụng xem kết quả tương tác, chạy lặp nhiều seed, ablation với tín hiệu đã lọc, và kiểm tra độ bền với nhiễu.
 
 ## Tài liệu tham khảo
 
@@ -405,7 +469,7 @@ Toàn bộ pipeline đã chạy đầu-cuối trên PTB-XL. Một ResNet1D 3,9 t
 
 ## Phụ lục: lịch sử huấn luyện
 
-*Bảng 16. Lịch sử huấn luyện theo epoch.*
+*Bảng 18. Lịch sử huấn luyện theo epoch.*
 
 | Epoch | Train loss | Val loss | Val macro AUROC | Val macro AUPRC | Learning rate |
 | --- | --- | --- | --- | --- | --- |
