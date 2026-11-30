@@ -1,8 +1,8 @@
 # Where Does a 12-Lead ECG Classifier Look? A Patient-Weighted Attribution Atlas and Faithfulness Audit of Integrated Gradients on PTB-XL
 
-**Working paper, version of 2026-11-30.** Project: *Explainable ECG-Based Heart Failure Prediction with Evidence-Grounded Report Generation*. Code: branch `develop`, commit `48d122dca`. Run: `ptbxl_raw_v1`, checkpoint SHA256 `b7489d1b…5f86`.
+**Working paper, version of 2026-11-30.** Project: *Explainable ECG-Based Heart Failure Prediction with Evidence-Grounded Report Generation*. Code: branch `develop`, commits `39b96a809` (stages 00-09), `48d122dca` (stage 10) and `6793ad9d6` (stage 11). Run: `ptbxl_raw_v1`, checkpoint SHA256 `b7489d1b…5f86`.
 
-> **Status of the results.** Sections 4.1-4.6 report completed runs of stages 05-10 on the full PTB-XL dataset. Section 4.7 describes stage 11 (window-level occlusion with time-matched controls). Its code is under construction and it has no results yet. The paper states this wherever it matters. No number in this paper is a projection.
+> **Status of the results.** Sections 4.1-4.7 report completed runs of stages 05-11 on the full PTB-XL dataset. No number in this paper is a projection.
 
 ---
 
@@ -10,11 +10,11 @@
 
 **Background.** Deep networks classify 12-lead electrocardiograms (ECGs) at expert level, and ECG foundation models now train on millions of recordings. Multimodal language models have also begun to write ECG reports. Clinical use, and any report that cites "evidence", needs explanations that are *faithful* to the model. Recent audits show that common attribution methods disagree with each other and follow signal amplitude.
 
-**Methods.** We trained a 3.85 M-parameter ResNet1D on PTB-XL 1.0.3 (100 Hz, 12 leads, recommended patient-level folds) to predict five diagnostic superclasses. We computed Integrated Gradients (IG; zero baseline, 50 steps) for all 2,146 validation ECGs and all classes. We then built a *patient-weighted attribution atlas*: positive IG mass partitioned by lead and by five fixed R-relative windows (P, PR, QRS, ST, T), with window enrichment (attribution share ÷ time share) and patient-level bootstrap intervals. Faithfulness was tested by occluding the highest-attribution 0.5 s window against a random control window.
+**Methods.** We trained a 3.85 M-parameter ResNet1D on PTB-XL 1.0.3 (100 Hz, 12 leads, recommended patient-level folds) to predict five diagnostic superclasses. We computed Integrated Gradients (IG; zero baseline, 50 steps) for all 2,146 validation ECGs and all classes. We then built a *patient-weighted attribution atlas*: positive IG mass partitioned by lead and by five fixed R-relative windows (P, PR, QRS, ST, T), with window enrichment (attribution share ÷ time share) and patient-level bootstrap intervals. Faithfulness was tested by occluding the highest-attribution 0.5 s window against a random control window. We also occluded each R-relative window across all beats and leads with zero and interpolation fills, using five time-matched circular shifts of the same mask as controls.
 
-**Results.** On the held-out test fold (2,158 ECGs) the model reached a macro AUROC of 0.925, a macro AUPRC of 0.820 and a macro F1 of 0.741. This is within the published PTB-XL benchmark range (0.921-0.930). The atlas covers 2,267 true-positive (ECG, class) pairs. The QRS window held 37-58% of positive IG while covering only 13-15% of the time, an enrichment of 2.7-4.0 in every class, NORM included. The class-specific signal sits in the contrasts between classes. HYP concentrated on V5, V1 and V6, the leads of the Sokolow-Lyon criterion. CD concentrated on V1 and the inferior leads and had the widest beat profile. MI had the strongest QRS concentration. NORM was the only class with T-window enrichment above 1. STTC, CD and HYP put 2.1-2.3 times more attribution on the ST window than NORM did. Occluding the top-attribution window lowered the class probability 2.3 times more than a control window (0.028 vs 0.012; 74 of 100 pairs; one-sided Wilcoxon p = 6.6 × 10⁻⁶ over 98 patients).
+**Results.** On the held-out test fold (2,158 ECGs) the model reached a macro AUROC of 0.925, a macro AUPRC of 0.820 and a macro F1 of 0.741. This is within the published PTB-XL benchmark range (0.921-0.930). The atlas covers 2,267 true-positive (ECG, class) pairs. The QRS window held 37-58% of positive IG while covering only 13-15% of the time, an enrichment of 2.7-4.0 in every class, NORM included. The class-specific signal sits in the contrasts between classes. HYP concentrated on V5, V1 and V6, the leads of the Sokolow-Lyon criterion. CD concentrated on V1 and the inferior leads and had the widest beat profile. MI had the strongest QRS concentration. NORM was the only class with T-window enrichment above 1. STTC, CD and HYP put 2.1-2.3 times more attribution on the ST window than NORM did. Occluding the top-attribution window lowered the class probability 2.3 times more than a control window (0.028 vs 0.012; 74 of 100 pairs; one-sided Wilcoxon p = 6.6 × 10⁻⁶ over 98 patients). With either fill, QRS was the only window whose logit drop exceeded that of the controls in every class. Only NORM had a second such window (T), and masking ST or T reduced the STTC logit less than the controls did. Across classes, median Spearman rho between IG window shares and occlusion drops ranged from 0.26 to 0.83 with zero fill and from 0.14 to 0.66 with interpolation.
 
-**Conclusions.** IG attributions are faithful in a weak, local sense. The QRS dominance is consistent with the amplitude coupling built into zero-baseline IG, so absolute window shares should not be read as clinical evidence. Contrasts between classes, measured at patient level, are the informative part of the atlas. Evidence-grounded ECG report generation should use only evidence that passes such faithfulness and contrast checks.
+**Conclusions.** IG attributions are faithful in a weak, local sense. Gradient-free occlusion confirms reliance on QRS across classes and on the T wave for NORM. For STTC, it points to QRS as the main source of evidence and gives no support for preferential reliance on the ST-T segment. Absolute IG shares still give extra weight to high-amplitude samples. Contrasts between classes, measured at patient level, are the informative part of the atlas. Evidence-grounded ECG report generation should use only evidence that passes such faithfulness and contrast checks.
 
 **Keywords:** electrocardiogram, explainable AI, Integrated Gradients, attribution faithfulness, PTB-XL, ResNet, heart failure, report generation.
 
@@ -44,11 +44,11 @@ This paper audits IG for a standard 12-lead classifier at *dataset scale* rather
 
 **Contributions.**
 
-1. **A reproducible, provenance-checked pipeline** (stages 00-10). Each stage checks the hashes of its inputs (checkpoint, thresholds, predictions, processed arrays, attribution index) and publishes a completion marker last, so results from different runs cannot be mixed silently (Section 3.8).
+1. **A reproducible, provenance-checked pipeline** (stages 00-11). Each stage checks the hashes of its inputs (checkpoint, thresholds, predictions, processed arrays, attribution index) and publishes a completion marker last, so results from different runs cannot be mixed silently (Section 3.8).
 2. **A patient-weighted attribution atlas** of all 2,146 validation ECGs (10,730 attribution maps). It partitions positive IG by lead and fixed R-relative window, reports *enrichment* (attribution share ÷ time share) with patient-level bootstrap intervals, and averages beats around the R peak (Sections 3.6 and 4.5).
-3. **A faithfulness test and an analysis of amplitude coupling.** A local occlusion test (Section 4.6) shows that IG is faithful in a weak sense. A short derivation (Section 3.5) shows why zero-baseline IG favours high-amplitude samples, which explains the QRS dominance we observe in every class.
+3. **A faithfulness test and an analysis of amplitude coupling.** A local occlusion test (Section 4.6) shows that IG is faithful in a weak sense. A short derivation (Section 3.5) shows why zero-baseline IG favours high-amplitude samples, which can inflate the QRS share in every class.
 4. **Contrastive reading of the atlas.** The class-specific information is in the contrasts between classes, not in the absolute window shares. These contrasts match known ECG criteria for HYP and CD, partly match for MI and are weak for STTC (Section 4.8).
-5. **The design of a window-level occlusion stage** with time-matched circular-shift controls and two fill strategies (Section 3.7), which tests the atlas claims directly.
+5. **A gradient-free test of the atlas.** We occluded each window across all beats using two fills and time-matched circular-shift controls (Sections 3.7 and 4.7).
 
 PTB-XL has no HF or ejection-fraction labels, so this paper does not predict HF. MI and left ventricular hypertrophy are two of the most common substrates of HF [1]. The explanation and verification tools here are the base for the HF and report-generation stages planned in Section 6.
 
@@ -72,7 +72,7 @@ Gradient-based attributions include saliency maps [42], Grad-CAM [41], Layer-wis
 
 Suh et al. [19] proposed ECG-specific localization and degradation metrics for eleven attribution methods. Wagner et al. [20] combined local attributions with global, concept-based analyses on PTB-XL and its successors. They proposed sanity checks for ECG explanations and used dataset-wide statistics to test agreement with cardiologists' decision rules. Arends et al. [21] (EHJ Digital Health, 2026) found poor agreement and limited reliability across 12 methods and recommended task-specific sanity checks. Gumpfer et al. [22] (2026) scored 13 gradient-based methods against guideline-derived reference regions on PTB-XL and found amplitude-driven attribution: mean Spearman correlations with amplitude up to 0.69, and for ischemia, ST-segment relevance between 4.6% and 63.8% depending on the method. Getnet et al. [23] proposed a shift-invariant baseline and aggregated relevance by cardiac phase.
 
-Our atlas is closest to the dataset-wide analyses of [20] and [22]. It differs in three ways. (i) It weights patients, not ECGs or beats, so patients with many ECGs do not dominate. (ii) It normalizes by the time each window occupies (enrichment), which separates "the model looks here" from "this window is long". (iii) It sits in a pipeline with explicit provenance checks and a planned occlusion test of the same windows.
+Our atlas is closest to the dataset-wide analyses of [20] and [22]. It differs in three ways. (i) It weights patients, not ECGs or beats, so patients with many ECGs do not dominate. (ii) It normalizes by the time each window occupies (enrichment), which separates "the model looks here" from "this window is long". (iii) It sits in a pipeline with explicit provenance checks and an all-beat occlusion test of the same windows.
 
 ### 2.5 ECG-language models and evidence-grounded reports
 
@@ -159,7 +159,7 @@ where $\bar s_{p,w}$ and $\bar\tau_{p,w}$ are patient means. $E_w > 1$ means tha
 
 **Stage 08: local window occlusion (completed).** From the predicted pairs of the validation fold we sampled 100 pairs. In each, we found the 0.5 s window (50 samples, step 25) with the largest positive attribution summed over all leads, and drew a random non-overlapping control window of the same size. Each window was set to 0 (the training mean) on all 12 leads. A one-sided Wilcoxon signed-rank test [34] compared the per-patient mean of (drop in the high window − drop in the control window) against zero.
 
-**Stage 11: window-level occlusion with time-matched controls (designed; results pending).** For every true-positive pair with at least 3 beats, every R-relative window $w$ is occluded *in all beats and all leads at once*. Two fills are used, because each creates a different kind of out-of-distribution input: *zero* (the training mean) and *linear interpolation* across each masked run, which removes the waveform shape but keeps baseline continuity. The effect is the logit drop $\Delta_w = f_c(x) - f_c(\tilde x_w)$. We use logits rather than probabilities, because true-positive probabilities near 1 saturate. Each window gets five *time-matched controls*: the same mask circularly shifted by a random offset, so it has exactly the same number and length of masked segments at other phases of the cycle. The excess drop $\Delta_w - \bar\Delta_w^{\text{ctrl}}$ and its time-normalized form, divided by $\tau_w$, are compared with IG enrichment. We report patient-weighted means, patient bootstrap intervals and one-sided Wilcoxon tests with Holm correction [33] over the family of up to 60 window × class × fill tests. The test also measures rank agreement (Spearman ρ, per pair) between IG window shares and occlusion drops, and between IG lead shares and single-lead occlusion drops. The core functions are implemented and unit-tested (22 tests). The stage runner is in progress.
+**Stage 11: window-level occlusion with time-matched controls.** For every true-positive pair with at least 3 detected beats and finite IG shares, every R-relative window $w$ is occluded *in all beats and all leads at once*. Two fills are used, because each creates a different kind of out-of-distribution input: *zero* (the training mean) and *linear interpolation* across each masked run, which removes the waveform shape but keeps baseline continuity. The effect is the logit drop $\Delta_w = f_c(x) - f_c(\tilde x_w)$. We use logits rather than probabilities, because true-positive probabilities near 1 saturate. Each window gets five *time-matched controls*: the same mask circularly shifted by a random offset, so it has exactly the same number and length of masked segments at other phases of the cycle. The excess drop $\Delta_w - \bar\Delta_w^{\text{ctrl}}$ and its time-normalized form, divided by $\tau_w$, are compared with IG enrichment. We report patient-weighted means, patient bootstrap intervals and one-sided Wilcoxon tests with Holm correction [33] over the family of 60 window × class × fill tests. The test also measures rank agreement (Spearman ρ, per pair) between IG window shares and occlusion drops, and between IG lead shares and single-lead occlusion drops. For the lead comparison, we occlude each lead alone over the whole recording and use its raw logit drop. We recompute the original probability in float32 and check it against the published value (Section 3.8).
 
 ### 3.8 Provenance and reproducibility
 
@@ -303,32 +303,67 @@ The QRS window is enriched 2.7-4.0-fold in every class, including NORM. Only one
 
 Per class (10-30 pairs each, descriptive only), the high window beat the control in 90% of HYP pairs, 80% of NORM and CD pairs, 67% of STTC pairs and 61% of MI pairs.
 
-### 4.7 Window-level occlusion (stage 11): pending
+### 4.7 Window-level occlusion (RQ3, stage 11)
 
-Stage 11 will test the atlas claims of Section 4.5 directly. Is the QRS window more important *per unit of time* than the ST or T windows when all beats are occluded at once and compared with time-matched controls? Do classes differ in the same way as their IG contrasts? The core functions are implemented and tested. The stage runner, its documentation and the run on the school machine are pending. This section will report those results when they exist. **No conclusion of this paper depends on stage 11.**
+All 2,267 of 2,267 true-positive validation pairs qualified (1,865 ECGs, 1,689 patients, none excluded) for both fills and five controls per mask at commit `6793ad9d6` on `develop`, with a maximum absolute probability difference of 3.6e-4 on CUDA in float32 (TF32 off, tolerance 1e-3).
+
+**Table 6.** Patient-weighted mean excess logit drop [95% patient-bootstrap CI]. Bold marks Holm-adjusted one-sided Wilcoxon p < 0.05 over 60 tests.
+
+| Class | Fill | Pairs / patients | P | PR | QRS | ST | T | other |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| NORM | zero | 863 / 818 | -0.75 [-0.80, -0.71] | -0.22 [-0.27, -0.17] | **2.63 [2.54, 2.71]** | -1.44 [-1.50, -1.37] | **2.25 [2.17, 2.33]** | -1.41 [-1.50, -1.33] |
+| NORM | interp | 863 / 818 | -1.00 [-1.05, -0.95] | -0.53 [-0.57, -0.49] | **2.49 [2.39, 2.59]** | -1.30 [-1.35, -1.25] | **2.88 [2.74, 3.01]** | -2.24 [-2.34, -2.14] |
+| MI | zero | 410 / 369 | -0.20 [-0.25, -0.15] | -0.32 [-0.38, -0.25] | **1.53 [1.38, 1.68]** | -0.31 [-0.36, -0.26] | -0.50 [-0.58, -0.42] | -0.20 [-0.27, -0.13] |
+| MI | interp | 410 / 369 | -0.14 [-0.18, -0.10] | -0.16 [-0.20, -0.13] | **1.65 [1.49, 1.82]** | -0.15 [-0.19, -0.11] | -0.59 [-0.68, -0.50] | -0.42 [-0.50, -0.35] |
+| STTC | zero | 440 / 397 | -0.40 [-0.45, -0.35] | -0.21 [-0.26, -0.16] | **1.38 [1.27, 1.49]** | -0.10 [-0.16, -0.04] | -0.52 [-0.59, -0.45] | -0.49 [-0.55, -0.43] |
+| STTC | interp | 440 / 397 | -0.55 [-0.60, -0.51] | -0.35 [-0.38, -0.31] | **0.98 [0.85, 1.11]** | -0.47 [-0.52, -0.42] | -1.30 [-1.39, -1.21] | -0.27 [-0.33, -0.22] |
+| CD | zero | 378 / 338 | -0.38 [-0.48, -0.29] | -0.42 [-0.48, -0.36] | **2.75 [2.55, 2.93]** | -0.37 [-0.47, -0.28] | -1.34 [-1.46, -1.23] | -1.02 [-1.12, -0.92] |
+| CD | interp | 378 / 338 | -0.34 [-0.41, -0.27] | -0.07 [-0.12, -0.03] | **3.25 [3.06, 3.44]** | -0.15 [-0.24, -0.07] | -1.08 [-1.19, -0.99] | -0.91 [-1.01, -0.80] |
+| HYP | zero | 176 / 161 | -0.46 [-0.54, -0.37] | -0.37 [-0.45, -0.30] | **2.87 [2.64, 3.13]** | -0.29 [-0.39, -0.19] | -1.01 [-1.15, -0.89] | -1.02 [-1.15, -0.90] |
+| HYP | interp | 176 / 161 | -0.39 [-0.48, -0.30] | -0.41 [-0.48, -0.34] | **2.77 [2.49, 3.02]** | -0.60 [-0.68, -0.51] | -1.36 [-1.50, -1.23] | -0.92 [-1.06, -0.79] |
+
+**Table 7.** Per-pair Spearman rank agreement between IG shares and occlusion drops. Each cell gives median rho, followed in parentheses by the fraction of pairs with rho > 0 and the one-sided Wilcoxon p-value.
+
+| Class | Windows, zero fill | Windows, interp fill | 12 leads |
+| --- | --- | --- | --- |
+| NORM | 0.83 (1.00; p = 1e-136) | 0.66 (1.00; p = 4e-136) | 0.42 (0.81; p = 2e-82) |
+| MI | 0.26 (0.80; p = 1e-30) | 0.26 (0.78; p = 3e-30) | 0.38 (0.80; p = 2e-39) |
+| STTC | 0.60 (0.84; p = 6e-49) | 0.14 (0.69; p = 9e-15) | 0.47 (0.91; p = 1e-60) |
+| CD | 0.66 (0.97; p = 7e-54) | 0.60 (0.97; p = 3e-55) | 0.59 (0.98; p = 9e-57) |
+| HYP | 0.60 (0.94; p = 1e-26) | 0.26 (0.83; p = 8e-21) | 0.65 (0.97; p = 6e-27) |
+
+![Figure 5](figures/results/val_window.png)
+
+*Figure 5. Excess logit drop when a window is occluded in every beat and lead, minus the mean of five time-matched controls, true-positive cohort, validation fold. Bars are patient-weighted means with 95% patient-bootstrap intervals; legend counts are patients.*
+
+QRS alone had positive excess in every class with both fills (0.98-3.25 logit units, Holm p ≤ 7.3e-26, 79-99% of pairs positive). Its excess per unit time ranged from 7.2 to 24.1. With zero and interpolation fills respectively, the values were 20.8 and 19.8 for NORM, 11.4 and 12.3 for MI, 10.0 and 7.2 for STTC, 20.6 and 24.1 for CD, and 22.7 and 21.8 for HYP. Masking every beat removed beat redundancy. Raw QRS drops with zero fill were 1.57-4.09 logit units, whereas stage 08 measured a probability drop of 0.028 for one 0.5 s window.
+
+Only NORM had a second positive window, T (excess per unit time 9.6 with zero fill and 12.3 with interpolation). With interpolation, T exceeded QRS in absolute excess (2.88 vs 2.49), but QRS ranked higher per unit time (19.8 vs 12.3). ST and T fell below controls for both STTC and HYP. The positive HYP QRS excess fits voltage criteria, and CD had the largest QRS excess with interpolation, consistent with a wide or abnormal QRS. Only QRS exceeded controls for MI, consistent with established infarction. Median window rho was positive in every class (Table 7). MI ranked lowest with zero fill (0.26), and STTC ranked lowest with interpolation (0.14 vs 0.26 for MI). Median lead rho ranged from 0.38 to 0.65 (all window and lead tests, p < 1e-14).
 
 ### 4.8 Analysis
 
-**(a) QRS dominance is the expected behaviour of the method, not a finding about disease.** The QRS window wins in every class, NORM included, and its enrichment (2.7-4.0) is of the same order as its amplitude advantage in z-score space. This is what Section 3.5 predicts for zero-baseline IG, and what Gumpfer et al. [22] found for gradient methods on PTB-XL. A naive reading ("the model diagnoses MI from the QRS") over-interprets an artifact of the method. Stage 08 shows only that the top window matters more than a random one. It cannot separate "QRS is important to the model" from "QRS is large".
+**(a) QRS reliance and the size of its IG share.** The QRS window is enriched in every class, including NORM (2.7-4.0). Zero-baseline IG gives more weight to high-amplitude samples (Section 3.5), as Gumpfer et al. [22] observed for gradient methods on PTB-XL. Stage 11 confirms that the classifier relies on QRS even when the test uses no gradients. Occlusion cannot quantify how much amplitude inflates the QRS share in the atlas. That requires the parameter-randomization sanity check.
 
 **(b) The class-specific information is in the contrasts.** Taking NORM as the reference, the share of positive IG in the ST window is 1.36 times larger for MI, 2.08 for STTC, 2.12 for CD and 2.34 for HYP (0.080, 0.123, 0.125 and 0.138 vs 0.059). The T-window share is highest for NORM (0.300) and lowest for MI (0.128) and CD (0.131). The P-window share is highest for CD (0.099 vs 0.075 for NORM). Within each class the ST window is under-enriched (E < 1), but between classes it separates the repolarization classes (STTC, HYP, CD) from NORM by a factor of about 2. A study that reported only E_ST < 1 would conclude that the model ignores the ST segment, and the contrasts show that this conclusion would be wrong.
 
 **(c) Where the contrasts match ECG criteria.**
-- *HYP.* The top leads are V5, V1 and V6. The Sokolow-Lyon voltage criterion for left ventricular hypertrophy is the S wave in V1 plus the R wave in V5 or V6 [32]. HYP also has the largest ST and T shares after NORM, which is consistent with a "strain" pattern of repolarization. This is the clearest agreement in the atlas.
+- *HYP.* The top leads are V5, V1 and V6. The Sokolow-Lyon voltage criterion for left ventricular hypertrophy is the S wave in V1 plus the R wave in V5 or V6 [32]. The QRS excess fits this criterion (2.87 [2.64, 3.13] with zero fill and 2.77 [2.49, 3.02] with interpolation). ST and T both had negative excess (ST −0.29 and −0.60, T −1.01 and −1.36, respectively). Occlusion therefore gives no support for interpreting their IG shares as a strain pattern.
 - *CD.* V1 is the key lead for distinguishing right from left bundle branch block, and III and aVF are where axis deviations such as left anterior fascicular block appear. The beat profile of CD is the widest (above half-maximum from −20 to +40 ms), which is consistent with prolonged QRS duration. CD also has the largest P share, which is plausible for atrioventricular conduction disturbances. The P-window share is a weak signal, however (E = 0.72).
-- *MI.* MI has the strongest QRS concentration (E = 3.99, 58% of positive IG), spread over V1-V2, aVL, III and aVF, that is, anterior, lateral and inferior territories. This is consistent with Q waves and QRS changes of established infarction, which are common in PTB-XL. The model uses the ST window little for MI (E = 0.51, only 1.36 times NORM). This fits old infarcts but would be a weakness for acute ischemia.
-- *NORM.* NORM has the only enriched T window (1.20, with a secondary peak at +260 ms) and its highest shares in V5, aVR and V6. This suggests that the model recognizes normality partly by an upright, well-formed T wave in the lateral leads and a normally negative QRS in aVR. This "evidence of normality" is useful for HF screening, where a normal ECG argues against HF [1].
-- *STTC.* This is the weakest agreement. The class is defined by ST and T changes, yet 41% of its positive IG falls in the QRS window, and E_ST = 0.80 and E_T = 0.89 stay below 1. The secondary maximum at +190 ms and the ST contrast of 2.08 show that repolarization matters, but under zero-baseline IG it does not dominate. Two explanations are possible: genuine reliance on QRS morphology correlated with STTC, or amplitude coupling that hides low-amplitude ST evidence. Stage 11 is designed to tell these apart.
+- *MI.* MI has the strongest QRS concentration (E = 3.99, 58% of positive IG), spread over V1-V2, aVL, III and aVF, that is, anterior, lateral and inferior territories. This is consistent with Q waves and QRS changes of established infarction, which are common in PTB-XL. The model uses the ST window little for MI (E = 0.51, only 1.36 times NORM). Only QRS had positive excess (1.53 with zero fill and 1.65 with interpolation), and its time-matched controls barely lowered the logit (0.04 and 0.12). With zero fill, masking ST or T slightly raised the MI logit (raw drops −0.28 and −0.44, respectively). This fits established infarction with Q waves and argues against ST evidence of acute ischemia.
+- *NORM.* NORM has the only enriched T window (1.20, with a secondary peak at +260 ms) and its highest shares in V5, aVR and V6. All-beat T masking confirmed the T-wave evidence, with excess drops of 2.25 [2.17, 2.33] for zero fill and 2.88 [2.74, 3.01] for interpolation. This suggests that the model recognizes normality partly by an upright, well-formed T wave in the lateral leads and a normally negative QRS in aVR. This "evidence of normality" is useful for HF screening, where a normal ECG argues against HF [1].
+- *STTC.* This is the weakest agreement. The class is defined by ST and T changes, yet 41% of its positive IG falls in the QRS window, and E_ST = 0.80 and E_T = 0.89 stay below 1. Despite the secondary IG maximum at +190 ms and the ST contrast of 2.08, masking ST or T in every beat lowered the STTC logit less than a time-matched mask elsewhere (Table 6). QRS alone had positive excess (1.38 with zero fill and 0.98 with interpolation). These results do not support the explanation that IG amplitude coupling hides low-amplitude ST evidence. The model relies mainly on QRS, possibly because QRS changes accompany ST-T changes. This is a possible shortcut and gives STTC the weakest physiological grounding of the five classes.
 
-**(d) Small but significant local effect.** Occluding one 0.5 s window lowered the probability by only 2.8 percentage points on average. A 10 s ECG holds about 12 beats, so the other beats still carry the same information. The planned all-beat occlusion of stage 11 removes this redundancy.
+**(d) Small but significant local effect.** Occluding one 0.5 s window lowered the probability by only 2.8 percentage points on average. A 10 s ECG holds about 12 beats, so the other beats still carry the same information. Stage 11 removed that redundancy by masking QRS in every beat. Its raw drops of 1.57-4.09 with zero fill are in logit units, while the stage 08 drop of 0.028 is in probability units.
 
 **(e) Implications for evidence-grounded reports.** Raw IG maps should not be passed to a language model as "evidence": the QRS would be cited for every class. Evidence statements should be (i) contrastive, relative to NORM or to a matched population, (ii) aggregated over beats and patients, and (iii) accepted only when an occlusion test confirms them.
+
+**(f) Reading negative excess.** A circular shift can place a short control mask on another wave, including QRS. Negative excess means that masking the target reduced the logit less than placing the same mask elsewhere in the cycle on average. It does not establish that the wave harms the class prediction. Occluded inputs are out of distribution. Both fills identified the same positive windows within each class and ranked QRS first by excess per unit time in every class. This agreement reduces, but cannot eliminate, concern about the fill.
 
 ---
 
 ## 5. Conclusion
 
-A standard ResNet1D reached benchmark-level performance on PTB-XL (test macro AUROC 0.925). A dataset-scale, patient-weighted audit of its Integrated Gradients attributions showed that (1) local IG evidence is faithful in a weak sense, since occluding the top window lowered the output 2.3 times more than a control window; (2) every class concentrates attribution on the QRS window, which is the behaviour expected from zero-baseline IG; and (3) the class-specific evidence is in contrasts between classes. These contrasts reproduce the Sokolow-Lyon leads for hypertrophy and the V1 and inferior-lead pattern of conduction disturbance. They show a modest ST signal for ST/T changes. Attribution maps are therefore usable as *hypotheses* about model behaviour, and become *evidence* only after contrastive aggregation and perturbation tests.
+A standard ResNet1D reached benchmark-level performance on PTB-XL (test macro AUROC 0.925). A dataset-scale, patient-weighted audit of its Integrated Gradients attributions yielded four findings. (1) Local IG evidence is faithful in a weak sense, since occluding the top window lowered the output 2.3 times more than a control window. (2) Every class concentrates attribution on QRS, where zero-baseline IG favours high-amplitude samples. (3) Contrasts between classes reproduce the Sokolow-Lyon leads for hypertrophy and the V1 and inferior-lead pattern of conduction disturbance. (4) Gradient-free occlusion confirmed QRS reliance in every class and T-wave evidence for NORM alone. For STTC, masking ST or T reduced the logit less than the time-matched controls did, leaving QRS as the main source of evidence. Attribution maps are therefore usable as *hypotheses* about model behaviour, and become *evidence* only after contrastive aggregation and perturbation tests.
 
 ### Limitations
 
@@ -338,14 +373,14 @@ A standard ResNet1D reached benchmark-level performance on PTB-XL (test macro AU
 - **Positive IG only, one baseline.** Negative evidence is not analysed, and other baselines or methods (for example the shift-invariant baseline of [23], or LRP variants [22]) may redistribute attribution.
 - **Validation fold.** The atlas uses the validation fold, which also selected the checkpoint and thresholds. This does not leak information into the model, but the atlas describes the model on the fold that tuned it.
 - **No HF labels.** PTB-XL has no HF or ejection-fraction labels. The link to HF is indirect.
-- **Pending tests.** Stage 11 occlusion, parameter-randomization sanity checks and noise robustness have not run yet.
+- **Occlusion.** Masked inputs are out of distribution, and circularly shifted controls can overlap another wave, including QRS. Logit drops are not calibrated across classes.
+- **Pending tests.** The parameter-randomization sanity check and noise robustness remain to be tested.
 
 ---
 
 ## 6. Future Work
 
 1. **Complete the faithfulness audit.**
-   - Stage 11 (all-beat window occlusion with time-matched controls, zero and interpolation fills).
    - A cascading parameter-randomization sanity check [15]: re-initialize the head, then stages 4 to 1, then the stem. Recompute IG and test whether the QRS dominance survives on a random network.
    - An amplitude-only reference attribution (|x|), to measure how much of IG is explained by amplitude alone.
 2. **Robustness (proposal direction 2).** Add controlled baseline wander, powerline, muscle and electrode-motion noise at calibrated SNRs. Measure the change in performance, prediction stability and attribution stability, and use the PTB-XL quality annotations.
@@ -471,7 +506,7 @@ The age bands hold 284, 639, 914 and 321 ECGs. Positives in the youngest band ar
 
 ### E. Reproducibility
 
-Data configuration hash `a3a37a209fe729d1e8879566c87d35e106363d80256174c3d19d17d35322094b`. Checkpoint SHA256 `b7489d1bcb0b18a381cd2cbc50327b38d238af75d6f4a4dfe701a5f8bd021f86`. Stage 10 fingerprints are in `xai_atlas/val_summary.json`.
+Data configuration hash `a3a37a209fe729d1e8879566c87d35e106363d80256174c3d19d17d35322094b`. Checkpoint SHA256 `b7489d1bcb0b18a381cd2cbc50327b38d238af75d6f4a4dfe701a5f8bd021f86`. Stage 10 fingerprints are in `xai_atlas/val_summary.json`. Stage 11 ran with commit `6793ad9d6` of branch `develop` on CUDA in float32 (TF32 off). Both fills and five controls covered all 2,267 of 2,267 true-positive pairs (1,865 ECGs, 1,689 patients, none excluded). The maximum absolute difference from the published probability was 3.6e-4, within the 1e-3 tolerance.
 
 ```powershell
 python scripts/prepare_data.py --config configs/data.yaml
@@ -481,6 +516,7 @@ python scripts/07_explain.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-con
 python scripts/08_verify_explanations.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
 python scripts/09_error_analysis.py --run-dir artifacts/runs/ptbxl_raw_v1 --split test --top-k 10
 python scripts/10_attribution_atlas.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml
+python scripts/11_window_occlusion.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
 ```
 
 GPU training is not bit-exact across hardware and library versions, so a rerun can differ in the last digits.
