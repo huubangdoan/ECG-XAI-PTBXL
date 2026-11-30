@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+import torch
 from test_atlas_stage import _predictions, config_file, publish_toy_run
 
 from ecgxai.artifacts import RunPaths
@@ -210,14 +211,31 @@ def test_eligibility_and_probability_boundary(published):
     table = pd.read_csv(paths.faithfulness("val", "window_pairs"))
     ecg_id, cls = pairs.loc[compared, ["ecg_id", "class"]]
     prob = table.loc[(table.ecg_id == ecg_id) & (table["class"] == cls), "prob0"].iloc[0]
-    pairs.loc[compared, "prob"] = prob + 1e-4
+    tol, sign = stage.PROB_TOLERANCE, (-1 if prob > 0.5 else 1)
+    pairs.loc[compared, "prob"] = prob + sign * tol
     _publish_pairs(paths, pairs)
-    assert stage.window_occlusion_run(paths.root, data, config)["max_abs_prob_diff"] == 1e-4
-    for invalid in (prob + 0.000100000001, np.nan, 1.1):
+    summary = stage.window_occlusion_run(paths.root, data, config)
+    assert (summary["max_abs_prob_diff"], summary["prob_tolerance"], summary["tf32"]) == (tol, tol, False)
+    for invalid in (prob + sign * (tol + 1e-9), np.nan, 1.1):
         pairs.loc[compared, "prob"] = invalid
         _publish_pairs(paths, pairs)
         with pytest.raises(ValueError, match=f"ecg_id {ecg_id}.*{cls}.*rerun stages 06-10"):
             stage.window_occlusion_run(paths.root, data, config)
+
+
+def test_full_precision_restores_tf32_flags():
+    backends = (torch.backends.cudnn, torch.backends.cuda.matmul)
+    before = [b.allow_tf32 for b in backends]
+    for b in backends:
+        b.allow_tf32 = True
+    try:
+        with pytest.raises(RuntimeError), stage._full_precision():
+            assert [b.allow_tf32 for b in backends] == [False, False]
+            raise RuntimeError
+        assert [b.allow_tf32 for b in backends] == [True, True]
+    finally:
+        for b, value in zip(backends, before, strict=True):
+            b.allow_tf32 = value
 
 
 def test_write_order_and_repeatability(published, monkeypatch):

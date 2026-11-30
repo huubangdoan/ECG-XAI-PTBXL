@@ -4,6 +4,7 @@
 # The atlas pairs digest binds both cohort selection and IG shares to the stage 10 summary.
 
 import logging
+from contextlib import contextmanager
 from io import BytesIO
 from numbers import Real
 from pathlib import Path
@@ -35,6 +36,9 @@ BATCH_SIZE = 128
 FILLS = ("zero", "interp")
 N_CONTROLS = 5
 N_BOOT = 1000
+# Stage 06/07 probabilities may carry CUDA TF32 rounding (up to 3.6e-4 on the RTX 3090 run, 2026-11-30);
+# 1e-3 absorbs that rounding; the check exists to reject a different model or input.
+PROB_TOLERANCE = 1e-3
 PAIR_ROW_COLUMNS = (
     "ecg_id", "patient_id", "class", "kind", "target", "fill", "n_masked", "time_fraction",
     "logit0", "prob0", "drop_logit", "drop_prob", "control_drop_logit", "control_drop_prob",
@@ -347,6 +351,17 @@ def _atlas_inputs(paths: RunPaths, split, cfg, variant, checkpoint_hash, seed):
     return summary["provenance"], hashes, ig_top, pairs, records
 
 
+@contextmanager
+def _full_precision():
+    """Turn CUDA TF32 off so logit drops carry float32 precision, then restore the previous flags."""
+    saved = torch.backends.cudnn.allow_tf32, torch.backends.cuda.matmul.allow_tf32
+    torch.backends.cudnn.allow_tf32 = torch.backends.cuda.matmul.allow_tf32 = False
+    try:
+        yield
+    finally:
+        torch.backends.cudnn.allow_tf32, torch.backends.cuda.matmul.allow_tf32 = saved
+
+
 def _score_ecgs(eligible, dataset, records, model, device, cfg, seed, pairs_path):
     rows, max_diff = [], None
     model.eval()
@@ -364,7 +379,7 @@ def _score_ecgs(eligible, dataset, records, model, device, cfg, seed, pairs_path
                              "rerun stage 10 (atlas)")
         batch, specs = perturbation_batch(x, labels, ecg_id=ecg_id, seed=seed)
         chunks = []
-        with torch.inference_mode():
+        with torch.inference_mode(), _full_precision():
             for start in range(0, len(batch), BATCH_SIZE):
                 inputs = torch.from_numpy(batch[start:start + BATCH_SIZE]).to(device)
                 chunks.append(model(inputs).double().cpu().numpy())
@@ -377,9 +392,11 @@ def _score_ecgs(eligible, dataset, records, model, device, cfg, seed, pairs_path
         for pair in pairs.to_dict("records"):
             cls, prob = pair["class"], pair["prob"]
             diff = float(np.round(abs(probabilities[SUPERCLASSES.index(cls)] - prob), 12))
-            if not 0 <= prob <= 1 or diff > 1e-4:
-                raise ValueError(f"{pairs_path}: ecg_id {ecg_id}, {cls}: probabilities must be finite, "
-                                 "within [0, 1] and agree within 1e-4; rerun stages 06-10")
+            if not 0 <= prob <= 1 or diff > PROB_TOLERANCE:
+                raise ValueError(f"{pairs_path}: ecg_id {ecg_id}, {cls}: stored prob {prob} vs model "
+                                 f"{probabilities[SUPERCLASSES.index(cls)]:.6f}; probabilities must be "
+                                 f"finite, within [0, 1] and agree within {PROB_TOLERANCE}; "
+                                 "rerun stages 06-10")
             max_diff = diff if max_diff is None else max(max_diff, diff)
             rows.extend(pair_rows(specs, logits, ecg_id=ecg_id, patient_id=pair["patient_id"],
                                   cls=cls, ig_shares=pair))
@@ -426,7 +443,8 @@ def window_occlusion_run(
     summary = {
         "provenance": provenance, "atlas": hashes, "fills": list(FILLS), "n_controls": N_CONTROLS,
         "window_ms": {w: list(bounds) for w, bounds in WINDOW_MS.items()}, "fs": cfg.sampling_rate,
-        "n_samples": cfg.n_samples, "device": device, "max_abs_prob_diff": max_diff,
+        "n_samples": cfg.n_samples, "device": device, "tf32": False,
+        "prob_tolerance": PROB_TOLERANCE, "max_abs_prob_diff": max_diff,
         "coverage": {"n_atlas_true_positive_pairs": len(true_positive), "n_eligible_pairs": len(eligible),
                      "n_excluded_pairs": len(true_positive) - len(eligible), "n_ecgs": n_ecgs,
                      "n_patients": int(eligible["patient_id"].nunique())},

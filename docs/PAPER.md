@@ -163,7 +163,7 @@ where $\bar s_{p,w}$ and $\bar\tau_{p,w}$ are patient means. $E_w > 1$ means tha
 
 ### 3.8 Provenance and reproducibility
 
-Each stage records and checks fingerprints of its inputs: the checkpoint SHA256, the data-configuration hash, the SHA256 of the processed arrays against the preparation manifest, the attribution index and its seed, and the thresholds and prediction files. Stage 10 also checks that the two published probability files agree within 10⁻⁴; the maximum difference on this run was 0.0. Each stage deletes its old completion marker before it computes, and writes the new marker last. A failed run therefore never leaves outputs that look current. All results come from one training run (seed 42).
+Each stage records and checks fingerprints of its inputs: the checkpoint SHA256, the data-configuration hash, the SHA256 of the processed arrays against the preparation manifest, the attribution index and its seed, and the thresholds and prediction files. Stage 10 also checks that the two published probability files agree within 10⁻⁴; the maximum difference on this run was 0.0. The published probabilities were computed on an RTX 3090 with PyTorch's default TF32 convolution arithmetic, which differs from full float32 by at most 3.6 × 10⁻⁴ on this run. Stage 11 therefore computes in float32 (TF32 off) and requires each recomputed probability to match the published one within 10⁻³. The check is meant to catch a different model or input, not arithmetic rounding. Each stage deletes its old completion marker before it computes, and writes the new marker last. A failed run therefore never leaves outputs that look current. All results come from one training run (seed 42).
 
 ---
 
