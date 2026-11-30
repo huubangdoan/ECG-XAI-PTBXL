@@ -2,9 +2,17 @@
 
 Vietnamese version: [RESULTS.vi.md](RESULTS.vi.md).
 
+## Key findings
+
+- On the test fold, macro AUROC was 0.925, macro AUPRC was 0.820 and macro F1 was 0.741. The macro AUROC was within the published PTB-XL benchmark range.
+- HYP was the weakest class, with a test AUPRC of 0.669 and an F1 of 0.602.
+- Occluding the window with the highest IG attribution lowered the predicted probability by 0.028 on average, versus 0.012 for a random control window of the same length (one-sided Wilcoxon p = 6.6 × 10⁻⁶).
+- QRS enrichment was 2.7-4.0 in every class. Zero-baseline IG tends to follow signal amplitude, which favors the QRS complex.
+- HYP emphasized V5, V1 and V6. CD emphasized V1, III and aVF and had the widest beat profile. Only NORM had T-window enrichment above 1. The ST-window share for STTC, CD and HYP was 2.1-2.3 times the NORM share.
+
 ## Abstract
 
-We trained a one-dimensional residual network (ResNet1D) on 12-lead, 100 Hz electrocardiograms (ECGs) from PTB-XL 1.0.3 to predict five diagnostic superclasses: NORM, MI, STTC, CD and HYP. We then explained its predictions with Integrated Gradients (IG) and tested the explanations with an occlusion experiment. On the held-out test fold (2,158 ECGs), the model reached a macro AUROC of 0.925, a macro AUPRC of 0.820 and a macro F1 of 0.741, with per-class thresholds chosen on the validation fold only. This performance is comparable to the published PTB-XL benchmark for the same task at 100 Hz. Hypertrophy (HYP) was the weakest class (AUPRC 0.669, F1 0.602). In the occlusion test, masking the 0.5 s window with the highest IG attribution lowered the predicted probability more than masking a random control window of the same size: 0.028 against 0.012 on average, larger in 74 of 100 pairs, with a one-sided Wilcoxon p = 6.6 × 10⁻⁶ over 98 patients. The attributions therefore point to inputs that the model uses. They are not clinical evidence. One heatmap shows strong attribution on a baseline artifact. All numbers come from one training run with seed 42.
+We trained a one-dimensional residual network (ResNet1D) on 12-lead, 100 Hz electrocardiograms (ECGs) from PTB-XL 1.0.3 to predict NORM, MI, STTC, CD and HYP. On the held-out test fold (2,158 ECGs), macro AUROC was 0.925, macro AUPRC was 0.820 and macro F1 was 0.741. We selected class thresholds on the validation fold. The macro AUROC was within the published benchmark range, and HYP was the weakest class (AUPRC 0.669, F1 0.602). We used Integrated Gradients (IG) to explain class predictions. Masking the highest-attribution 0.5 s window lowered the predicted probability by 0.028 on average, versus 0.012 for a random window of the same length (74 of 100 pairs, one-sided Wilcoxon p = 6.6 × 10⁻⁶ over 98 patients). The patient-weighted attribution atlas covered the full validation fold. QRS enrichment was 2.7-4.0 across classes, as expected because zero-baseline IG tends to follow amplitude. Class differences emerged across leads, windows and beat profiles. One heatmap also assigned strong attribution to a baseline artifact. All results come from one training run with seed 42.
 
 ## 1. Introduction
 
@@ -14,11 +22,13 @@ PTB-XL is a large public 12-lead ECG dataset with expert annotations and a recom
 - **RQ2 (explanation).** Which leads and time regions receive high IG attribution for each predicted class?
 - **RQ3 (verification).** Do regions with high IG attribution change the model output more than control regions when they are masked?
 
-This document reports the first run of the full pipeline (stages 00-09) on the complete dataset. The interactive application (proposal step 7) is not part of this run.
+This document reports the first run of the full pipeline (stages 00-10) on the complete dataset. The interactive application (proposal step 7) is not part of this run. See [PAPER.md](PAPER.md) for the full paper.
 
 ## 2. Data
 
 We used PTB-XL 1.0.3 at 100 Hz. Each ECG is a 12 × 1,000 array (10 s, leads I, II, III, aVR, aVL, aVF, V1-V6). Labels are the five diagnostic superclasses derived from `scp_codes` and `scp_statements.csv`. One ECG can have several labels.
+
+*Table 1. PTB-XL records, patient splits and positive labels.*
 
 | Item | Value |
 | --- | --- |
@@ -37,7 +47,7 @@ The split follows the PTB-XL recommendation, and no patient appears in two split
 
 ### 3.1 Pipeline
 
-The pipeline has ten stages. Each stage is a script in `scripts/` that reads the outputs of earlier stages and writes its own outputs. The diagram reads in an S shape: left to right, then right to left, then left to right.
+The pipeline has eleven stages (00-10). Each stage is a script in `scripts/` that reads the outputs of earlier stages and writes its own outputs. The diagram reads in an S shape: left to right, then right to left, then left to right.
 
 ```mermaid
 flowchart TB
@@ -51,10 +61,12 @@ flowchart TB
     end
     subgraph R3["Explanation and analysis"]
         direction LR
-        s07["07 Explain<br/>Integrated Gradients"] --> s08["08 Verify explanations<br/>occlusion test"] --> s09["09 Error analysis<br/>subgroups"]
+        s07["07 Explain<br/>Integrated Gradients"] --> s08["08 Verify explanations<br/>occlusion test"] --> s09["09 Error analysis<br/>subgroups"] --> s10["10 Attribution atlas<br/>lead x R-window"]
     end
     R1 --> R2 --> R3
 ```
+
+*Figure 1. Pipeline from data preparation to the attribution atlas.*
 
 Each split has one role. Only the train fold fits the model and the normalization statistics. Only the validation fold selects the checkpoint and the thresholds. The test fold is used once, for the final metrics and the error analysis.
 
@@ -62,6 +74,8 @@ Each split has one role. Only the train fold fits the model and the normalizatio
 flowchart LR
     train["Train, folds 1-8<br/>fit weights and<br/>normalization statistics"] --> val["Validation, fold 9<br/>best epoch, class thresholds,<br/>IG and occlusion"] --> test["Test, fold 10<br/>final metrics and<br/>error analysis"]
 ```
+
+*Figure 2. Roles of the training, validation and test folds.*
 
 ### 3.2 Preprocessing
 
@@ -72,6 +86,8 @@ The model input is the unfiltered (`raw`) signal in mV. At load time each lead g
 ResNet1D has a stem (convolution with kernel 7 and stride 2, batch normalization, ReLU, max pooling) and four residual stages with two basic blocks each. The stages have 64, 128, 256 and 512 channels. Each new stage halves the time axis. The head applies global average pooling, dropout 0.2 and a linear layer with five outputs, one logit per class. The model has 3,851,397 parameters.
 
 ### 3.4 Training
+
+*Table 2. Training settings.*
 
 | Setting | Value |
 | --- | --- |
@@ -100,6 +116,12 @@ The test samples 100 (ECG, class) pairs from the validation fold where the proba
 
 Stage 09 lists every false positive (FP) and false negative (FN) on the test fold. It computes the metrics by sex, age band (<40, 40-59, 60-79, ≥80) and QC flag status, and ranks review cases per class.
 
+### 3.9 Attribution atlas
+
+Stage 10 groups validation (ECG, class) pairs into a predicted cohort, where the probability reaches the class threshold, and a true-positive cohort, where the pair also has a positive label. We use `scipy.signal.find_peaks` to detect R peaks on an envelope formed by summing each lead's absolute deviation from its median at each time point. The five half-open windows relative to each R peak are P [−250, −120), PR [−120, −50), QRS [−50, 60), ST [60, 180) and T [180, 400) ms. Where beats overlap, priority is QRS > ST > PR > T > P, and samples outside all windows are labeled “other”. We use only positive IG and average shares within each patient before averaging across patients. Enrichment is the patient-mean share of positive IG divided by the patient-mean time share, with a 95% CI from bootstrap resampling of whole patients when at least 10 patients qualify [11]. For each pair, we sum positive IG across leads and complete beats from −300 to +500 ms around the R peak, normalize the profile to unit mass, and average within and across patients.
+
+With a zero baseline, attribution equals the input multiplied by the path-averaged gradient, so it tends to follow amplitude [9].
+
 ## 4. Results
 
 ### 4.1 Training
@@ -108,7 +130,7 @@ Training stopped after 22 epochs. The best validation macro AUROC was 0.930 at e
 
 ### 4.2 Classification performance
 
-**Validation fold (2,146 ECGs), which selected the checkpoint and the thresholds**
+*Table 3. Validation fold (2,146 ECGs), which selected the checkpoint and the thresholds.*
 
 | Class | AUROC | AUPRC | F1 | Precision | Recall | Positives |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -119,7 +141,7 @@ Training stopped after 22 epochs. The best validation macro AUROC was 0.930 at e
 | HYP | 0.905 | 0.665 | 0.615 | 0.579 | 0.657 | 268 |
 | **Macro** | **0.930** | **0.820** | **0.757** | | | Hamming loss 0.115 |
 
-**Test fold (2,158 ECGs), the final result**
+*Table 4. Test fold (2,158 ECGs), the final result.*
 
 | Class | Threshold | AUROC | AUPRC | F1 | Precision | Recall | Positives |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -133,6 +155,8 @@ Training stopped after 22 epochs. The best validation macro AUROC was 0.930 at e
 The test macro AUROC (0.925) is close to the validation value (0.930), so the checkpoint and threshold selection did not overfit the validation fold in a visible way. The test metrics were recomputed independently from `predictions/test.csv` with scikit-learn, and they matched `metrics/test.json` exactly.
 
 **Comparison with the PTB-XL benchmark.** The PTB-XL benchmark reports test macro AUC for the super-diagnostic task at 100 Hz on the recommended split (values with the 95% bootstrap interval as printed):
+
+*Table 5. Test macro AUROC compared with the PTB-XL benchmark.*
 
 | Model (benchmark) | Macro AUROC |
 | --- | --- |
@@ -148,6 +172,8 @@ Our result is in the range of the benchmark's deep models. This is not a control
 
 ### 4.3 Errors per class (test)
 
+*Table 6. False positives and false negatives by class.*
+
 | Class | FP | FN | Tendency |
 | --- | --- | --- | --- |
 | NORM | 195 | 92 | Predicts NORM too often |
@@ -160,7 +186,7 @@ In total, 1,308 of 10,790 label decisions (2,158 ECGs × 5 classes) were wrong, 
 
 ### 4.4 Subgroups (test)
 
-**By sex** (PTB-XL code 0 = male, 1 = female): AUROC and F1.
+*Table 7. AUROC and F1 by sex (PTB-XL code 0 = male, 1 = female).*
 
 | Class | Male AUROC | Male F1 | Female AUROC | Female F1 |
 | --- | --- | --- | --- | --- |
@@ -170,7 +196,7 @@ In total, 1,308 of 10,790 label decisions (2,158 ECGs × 5 classes) were wrong, 
 | CD | 0.932 | 0.768 | 0.908 | 0.725 |
 | HYP | 0.900 | 0.587 | 0.909 | 0.617 |
 
-**By age band**: AUROC, with the number of positives in parentheses. The bands hold 284, 639, 914 and 321 ECGs.
+*Table 8. AUROC by age band, with the number of positives in parentheses. The bands hold 284, 639, 914 and 321 ECGs.*
 
 | Class | < 40 | 40-59 | 60-79 | ≥ 80 |
 | --- | --- | --- | --- | --- |
@@ -186,21 +212,23 @@ The model detected MI better in men than in women (F1 0.773 against 0.704, recal
 
 ### 4.5 Integrated Gradients heatmaps
 
-Figure 1 shows validation ECG 184, predicted MI with probability 0.994. Positive attribution (red) concentrates on the QRS complexes of every beat. It is strongest in the inferior leads II, III and aVF, which show deep negative QRS deflections, and in V1-V3.
+Figure 3 shows validation ECG 184, predicted MI with probability 0.994. Positive attribution (red) concentrates on the QRS complexes of every beat. It is strongest in the inferior leads II, III and aVF, which show deep negative QRS deflections, and in V1-V3.
 
-![Figure 1. IG heatmap for validation ECG 184, class MI](figures/results/val_00184_mi.png)
+![Figure 3. IG heatmap for validation ECG 184, class MI](figures/results/val_00184_mi.png)
 
-*Figure 1. Integrated Gradients for validation ECG 184, class MI (p = 0.994). Red raises the MI logit and blue lowers it. Zero baseline, 50 steps.*
+*Figure 3. Integrated Gradients for validation ECG 184, class MI (p = 0.994). Red raises the MI logit and blue lowers it. Zero baseline, 50 steps.*
 
-Figure 2 shows validation ECG 62, predicted NORM with probability 0.999. Attribution again follows the QRS complexes and the T waves in V4-V6. But lead V2 has a baseline jump between about 0.3 s and 1.3 s, and IG gives that artifact some of the strongest attribution in the whole ECG. Lead III, which has baseline wander, also receives scattered attribution.
+Figure 4 shows validation ECG 62, predicted NORM with probability 0.999. Attribution again follows the QRS complexes and the T waves in V4-V6. But lead V2 has a baseline jump between about 0.3 s and 1.3 s, and IG gives that artifact some of the strongest attribution in the whole ECG. Lead III, which has baseline wander, also receives scattered attribution.
 
-![Figure 2. IG heatmap for validation ECG 62, class NORM](figures/results/val_00062_norm.png)
+![Figure 4. IG heatmap for validation ECG 62, class NORM](figures/results/val_00062_norm.png)
 
-*Figure 2. Integrated Gradients for validation ECG 62, class NORM (p = 0.999). The artifact in V2 (0.3-1.3 s) receives strong attribution.*
+*Figure 4. Integrated Gradients for validation ECG 62, class NORM (p = 0.999). The artifact in V2 (0.3-1.3 s) receives strong attribution.*
 
 All 25 heatmaps (five per class) are in the run directory `artifacts/runs/ptbxl_raw_v1/figures/`.
 
 ### 4.6 Occlusion test
+
+*Table 9. Occlusion results for all sampled pairs.*
 
 | Measure | Value |
 | --- | --- |
@@ -211,7 +239,7 @@ All 25 heatmaps (five per class) are in the run directory `artifacts/runs/ptbxl_
 | Pairs where high > control | 74% |
 | Wilcoxon statistic, one-sided p | 3655, p = 6.6 × 10⁻⁶ |
 
-Per class (descriptive only, because each class has 10-30 pairs):
+*Table 10. Occlusion by class. The results are descriptive because each class has 10-30 pairs.*
 
 | Class | Pairs | Mean drop, high | Mean drop, control | High > control |
 | --- | --- | --- | --- | --- |
@@ -221,28 +249,76 @@ Per class (descriptive only, because each class has 10-30 pairs):
 | CD | 15 | 0.0287 | 0.0132 | 80% |
 | HYP | 10 | 0.0607 | 0.0171 | 90% |
 
+### 4.7 Attribution atlas
+
+The atlas covered 2,146 of 2,146 validation ECGs, with 2,979 predicted pairs and 2,267 true-positive pairs, at least 3 detected beats in every ECG, and a median heart rate of 72.6 bpm.
+
+*Table 11. True-positive pairs and patients per class.*
+
+| Class | True-positive pairs | Patients |
+| --- | --- | --- |
+| NORM | 863 | 818 |
+| MI | 410 | 369 |
+| STTC | 440 | 397 |
+| CD | 378 | 338 |
+| HYP | 176 | 161 |
+
+*Table 12. Enrichment by window, true-positive cohort. Brackets show 95% CIs for QRS and the highest non-QRS enrichment per class.*
+
+| Class | P | PR | QRS | ST | T | other |
+| --- | --- | --- | --- | --- | --- | --- |
+| NORM | 0.53 | 0.66 | 3.09 [3.04, 3.13] | 0.42 | 1.20 [1.18, 1.22] | 0.42 |
+| MI | 0.48 | 0.87 [0.83, 0.90] | 3.99 [3.88, 4.11] | 0.51 | 0.48 | 0.34 |
+| STTC | 0.59 | 0.80 | 2.85 [2.77, 2.93] | 0.80 | 0.89 [0.86, 0.93] | 0.38 |
+| CD | 0.72 | 0.69 | 3.51 [3.40, 3.61] | 0.82 [0.78, 0.86] | 0.49 | 0.41 |
+| HYP | 0.66 | 0.56 | 2.69 [2.58, 2.82] | 0.93 [0.88, 0.98] | 0.93 [0.89, 0.98] | 0.49 |
+
+QRS had the highest enrichment in every class. Only the NORM T window also exceeded 1. The predicted cohort showed a similar pattern (Appendix B of [PAPER.md](PAPER.md)).
+
+*Table 13. Top leads by share of positive IG, true-positive cohort.*
+
+| Class | Top leads (share) |
+| --- | --- |
+| NORM | V5 0.129, aVR 0.105, V6 0.104 |
+| MI | V1 0.111, V5 0.111, aVL 0.091, aVF 0.091 |
+| STTC | V2 0.111, V5 0.098, V6 0.093 |
+| CD | V1 0.136, aVF 0.105, III 0.104 |
+| HYP | V5 0.138, V1 0.121, V6 0.100 |
+
+![Attribution atlas by lead and R-relative window](figures/results/val_atlas.png)
+
+*Figure 5. Attribution atlas for the true-positive cohort on the validation fold. Each cell shows the patient-mean share of positive IG for one lead and one R-relative window. Panels share a color scale.*
+
+All classes peak at the R peak (0 ms), with the largest peaks for NORM (0.143 of profile mass per 10 ms bin) and MI (0.125). CD has the lowest and widest peak (0.073) and stays above half of its maximum from −20 to +40 ms, compared with −10 to +10 ms for MI and HYP. Secondary maxima appear at +260 ms for NORM (0.030), +190 ms for STTC (0.020) and +210 ms for HYP (0.018). The secondary maxima for MI and CD are below 0.009.
+
+![Beat-aligned profiles of positive IG by class](figures/results/val_beat.png)
+
+*Figure 6. Beat-averaged positive IG around the R peak in the true-positive cohort. Legend counts are patients.*
+
 ## 5. Discussion
 
 **RQ1.** ResNet1D classified the five superclasses with a test macro AUROC of 0.925 and a macro AUPRC of 0.820. This is in the range of the PTB-XL benchmark. NORM was the easiest class. HYP was the hardest, with the fewest positives (262 in test), the lowest AUPRC (0.669) and the lowest validation threshold (0.20). The errors show a bias toward predicting NORM and STTC (more FP than FN) and toward missing CD (more FN than FP).
 
-**RQ2.** IG put most positive attribution on QRS complexes and, for NORM, on T waves in the lateral leads. For the MI example, the inferior leads dominated. The attributions are spread over many beats rather than one region, which fits the periodic structure of the ECG. IG also attributed strongly to a baseline artifact (Figure 2). A high attribution means that the input moved the model output. It does not mean that a disease sign is present.
+**RQ2.** Zero-baseline IG tends to follow amplitude, so QRS dominance across all classes is expected [8, 9]. The class signal emerges when shares are compared with NORM. STTC, CD and HYP put 2.1-2.3 times the NORM share on the ST window. HYP highlights V5, V1 and V6, which contribute to the Sokolow-Lyon voltage criterion [10]. CD emphasizes V1 and the inferior leads III and aVF, and its wider beat profile agrees with prolonged QRS in conduction disturbances. MI partly matches ECG criteria through its strong QRS attribution, consistent with changes in established infarction. STTC shows the weakest agreement, with ST and T enrichment below 1 despite its higher ST share relative to NORM. Earlier ECG attribution studies motivate this dataset-wide comparison and further sanity checks [6, 7].
 
-**RQ3.** Masking the high-attribution window lowered the probability 2.3 times more than masking a control window, with p = 6.6 × 10⁻⁶ over 98 patients. So the attributions identify inputs the model depends on. The absolute effect is small (under 3 percentage points on average), probably because the other beats in the 10 s recording still carry the same information. The effect was clear for HYP, CD and NORM. It was weak for MI (61% of pairs), and for STTC the control window even raised the probability on average. With 10-30 pairs per class, these per-class differences need a larger test before any conclusion.
+**RQ3.** Masking the high-attribution window lowered the probability 2.3 times more than masking a control window, with p = 6.6 × 10⁻⁶ over 98 patients. So the attributions identify inputs the model depends on. The absolute effect is small (under 3 percentage points on average), probably because the other beats in the 10 s recording still carry the same information. The effect was clear for HYP, CD and NORM. It was weak for MI (61% of pairs), and for STTC the control window even raised the probability on average. With 10-30 pairs per class, these per-class differences need a larger test before any conclusion. Stage 11 is in progress and has no results yet. It will occlude the same R-relative window across all beats and compare the effect with time-matched controls.
 
 **Overfitting.** The validation loss started to rise after epoch 12 while the validation AUROC stayed nearly flat. Early stopping and checkpoint selection handled this, but stronger regularization or data augmentation could help in future runs.
 
 ## 6. Limitations
 
-- **One run.** All results come from one training run with seed 42. There are no repeated seeds and no confidence intervals for this work.
+- **One run.** All results come from one training run with seed 42. The atlas bootstrap measures patient-level uncertainty for this fitted model.
 - **Labels.** Labels come from PTB-XL annotations, not from confirmed clinical diagnoses. Decision D1 counts a class as positive even at SCP likelihood 0, so some positives are uncertain.
-- **Explanations.** IG depends on the baseline (zeros here). The occlusion test checks one simple relation between attribution and model output. It does not validate the whole heatmap or its clinical meaning.
+- **Explanations.** The atlas uses only positive IG and a single zero baseline. Fixed R-relative windows approximate cardiac phases and do not delineate individual waves. The local occlusion test checks model sensitivity on sampled windows. The clinical meaning of the heatmaps remains unverified.
 - **Subgroups.** Several subgroup cells have few positives. The QC-flagged group has 71 ECGs, and ECGs without a QC flag can still contain noise.
-- **Scope.** This run used only the unfiltered signal at 100 Hz and one architecture. The filtered variant, the robustness tests with added noise, and the interactive application are future work.
+- **Atlas fold.** The atlas uses the validation fold, which also selected the checkpoint and thresholds.
+- **Scope.** This run used only the unfiltered signal at 100 Hz and one architecture. The filtered variant and the interactive application are future work.
+- **Pending tests.** Stage 11 occlusion, parameter-randomization sanity checks and noise robustness tests are pending.
 - **Use.** This is research code. Do not use it for clinical decisions.
 
 ## 7. Reproducibility
 
-The run used commit `39b96a809` of branch `develop`. The data configuration hash is `a3a37a209fe729d1e8879566c87d35e106363d80256174c3d19d17d35322094b`. The checkpoint SHA256 is `b7489d1bcb0b18a381cd2cbc50327b38d238af75d6f4a4dfe701a5f8bd021f86`. The commands below reproduce the run from the repository root. For a GPU, install the CUDA build of PyTorch before the project.
+Stages 00-09 ran with commit `39b96a809` of branch `develop`. Stage 10 ran with commit `48d122dca` of branch `develop`. The data configuration hash is `a3a37a209fe729d1e8879566c87d35e106363d80256174c3d19d17d35322094b`. The checkpoint SHA256 is `b7489d1bcb0b18a381cd2cbc50327b38d238af75d6f4a4dfe701a5f8bd021f86`. The commands below reproduce the run from the repository root. For a GPU, install the CUDA build of PyTorch before the project.
 
 ```powershell
 python scripts/prepare_data.py --config configs/data.yaml
@@ -251,13 +327,14 @@ python scripts/06_evaluate.py --run-dir artifacts/runs/ptbxl_raw_v1 --splits val
 python scripts/07_explain.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
 python scripts/08_verify_explanations.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
 python scripts/09_error_analysis.py --run-dir artifacts/runs/ptbxl_raw_v1 --split test --top-k 10
+python scripts/10_attribution_atlas.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml
 ```
 
 GPU training is not bit-exact across hardware and library versions, so a rerun can differ slightly in the last digits.
 
 ## 8. Conclusion
 
-The full pipeline ran end to end on PTB-XL. A 3.9 M-parameter ResNet1D reached a test macro AUROC of 0.925, which is comparable to the published benchmark. Integrated Gradients highlighted inputs that the model demonstrably uses, as the occlusion test confirmed. The heatmaps also show that attribution can fall on artifacts, so they need careful reading. The next steps are the interactive viewer, repeated seeds, the filtered-signal ablation and the robustness tests.
+The full pipeline ran end to end on PTB-XL. A 3.9 M-parameter ResNet1D reached a test macro AUROC of 0.925, which is comparable to the published benchmark. Integrated Gradients highlighted inputs that the model demonstrably uses, as the occlusion test confirmed. The heatmaps also show that attribution can fall on artifacts, so they need careful reading. The validation atlas shows QRS dominance consistent with the amplitude bias of zero-baseline IG and class differences across leads, windows and beat profiles. The next steps are the interactive viewer, repeated seeds, the filtered-signal ablation and the robustness tests.
 
 ## References
 
@@ -266,8 +343,16 @@ The full pipeline ran end to end on PTB-XL. A 3.9 M-parameter ResNet1D reached a
 3. Sundararajan et al., 2017. "Axiomatic Attribution for Deep Networks". Proceedings of ICML.
 4. He et al., 2016. "Deep Residual Learning for Image Recognition". Proceedings of CVPR.
 5. Kokhlikyan et al., 2020. "Captum: A unified and generic model interpretability library for PyTorch". arXiv:2009.07896.
+6. Wagner, Mehari, Haverkamp and Strodthoff, 2024. "Explaining deep learning for ECG analysis: building blocks for auditing and knowledge discovery". Comput Biol Med 176:108525.
+7. Arends et al., 2026. "Signal or noise? Evaluating commonly used attribution methods for explaining deep neural networks in electrocardiogram classification". Eur Heart J Digit Health 7(3), doi:10.1093/ehjdh/ztag038.
+8. Gumpfer et al., 2026. "Beyond local inspection: global, guideline-grounded evaluation of post-hoc XAI methods for ECG classification". arXiv:2607.24035.
+9. Sturmfels, Lundberg and Lee, 2020. "Visualizing the impact of feature attribution baselines". Distill.
+10. Sokolow and Lyon, 1949. "The ventricular complex in left ventricular hypertrophy as obtained by unipolar precordial and limb leads". Am Heart J 37:161-186.
+11. Efron and Tibshirani, 1993. "An Introduction to the Bootstrap". Chapman & Hall.
 
 ## Appendix: training history
+
+*Table 14. Training history by epoch.*
 
 | Epoch | Train loss | Val loss | Val macro AUROC | Val macro AUPRC | Learning rate |
 | --- | --- | --- | --- | --- | --- |
