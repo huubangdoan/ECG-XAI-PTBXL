@@ -16,13 +16,13 @@ This project classifies 12-lead ECGs from PTB-XL 1.0.3 into five diagnostic supe
 | 07 | Explain (Integrated Gradients) | Done, run on the full dataset |
 | 08 | Verify explanations (occlusion) | Done, run on the full dataset |
 | 09 | Error analysis | Done, run on the full dataset |
-| 10 | Attribution atlas (lead x R-window) | Code done, not yet run on the full dataset |
-| 11 | Window occlusion (R-window and lead) | Code done, not yet run on the full dataset |
-| 12 | Sanity check (parameter randomization, \|x\|) | Code done, not yet run on the full dataset |
+| 10 | Attribution atlas (lead x R-window) | Done (full run, validation fold) |
+| 11 | Window occlusion (R-window and lead) | Done (full run, validation fold) |
+| 12 | Sanity check (parameter randomization, \|x\|) | Done (full run, validation fold) |
 | 13 | Noise robustness and quality flags | Implemented. Full test-fold GPU run pending |
-| app | Interactive viewer | Planned (PROJECT_PROPOSAL step 7); not implemented yet |
+| app | Interactive viewer | Implemented (proposal step 7). Run `streamlit run app/streamlit_app.py`. |
 
-First full run (seed 42, test fold): macro AUROC 0.925, macro AUPRC 0.820, macro F1 0.741. The occlusion test supports the Integrated Gradients attributions (one-sided Wilcoxon p = 6.6e-6, 98 patients). The full report is in [docs/RESULTS.md](docs/RESULTS.md), with a Vietnamese version in [docs/RESULTS.vi.md](docs/RESULTS.vi.md). The app has no code, command, configuration or output.
+First full run (seed 42, test fold): macro AUROC 0.925, macro AUPRC 0.820, macro F1 0.741. The occlusion test supports the Integrated Gradients attributions (one-sided Wilcoxon p = 6.6e-6, 98 patients). The full report is in [docs/RESULTS.md](docs/RESULTS.md), with a Vietnamese version in [docs/RESULTS.vi.md](docs/RESULTS.vi.md). The [interactive viewer](#interactive-viewer) shows each ECG alongside the window evidence for its class and split.
 
 ## Pipeline overview
 
@@ -44,7 +44,7 @@ flowchart LR
     end
     subgraph delivery ["Delivery"]
         s09["09 error analysis"] --> report["Final report"]
-        app["App (planned)"]
+        app["Streamlit ECG viewer"]
     end
     src --> s00
     s04 --> s05
@@ -57,13 +57,14 @@ flowchart LR
     s11 --> report
     s12 --> report
     s13 --> report
-    s07 -.-> app
-    s06 -.-> app
-    classDef planned stroke-dasharray: 5 5
-    class app planned
+    s06 --> app
+    s07 --> app
+    s10 --> app
+    s11 --> app
+    s12 --> app
 ```
 
-Stage 07 needs only the stage 05 checkpoint. Stage 08 needs the stage 06 thresholds and the stage 07 attributions. Stage 09 needs the stage 06 thresholds and predictions. The dashed node and dashed arrows show the planned app.
+Stage 07 needs only the stage 05 checkpoint. Stage 08 needs the stage 06 thresholds and the stage 07 attributions. Stage 09 needs the stage 06 thresholds and predictions.
 
 ## Repository layout
 
@@ -89,11 +90,13 @@ Stage 07 needs only the stage 05 checkpoint. Stage 08 needs the stage 06 thresho
 │   ├── eda/                       # EDA findings, figures and data preparation notes
 │   └── references/                # PTB-XL benchmark report and papers
 ├── notebooks/                     # Numbered EDA notebooks
+├── app/                           # Streamlit entry point
 ├── scripts/                       # One command-line script per stage
 ├── src/ecgxai/
 │   ├── config.py                  # Data config schema, LEADS, SUPERCLASSES, SPLITS
 │   ├── artifacts.py               # Run directory and artifact paths (stages 05-13)
 │   ├── io_utils.py                # SHA256, atomic writes and config hashing
+│   ├── app/                       # Run loading, predictions, IG and cohort evidence
 │   ├── data/                      # Stages 00-04 and the PyTorch dataset
 │   ├── models/                    # ResNet1D and the model registry
 │   ├── training/                  # Stage 05 config, trainer and command line
@@ -336,6 +339,20 @@ The stage recomputes clean probabilities in float32 and checks them against the 
 The run's `robustness/` directory contains `test_conditions.csv`, `test_quality.csv`, `test_attribution_pairs.csv`, `test_robustness.png`, `test_examples.png` and `test_summary.json`. Use the tables and figures only when the summary exists. It records the input hashes, valid bootstrap draws and finite IG counts and quartiles.
 
 Use a GPU for the full run. The default design scores 19 conditions and computes IG for up to 200 ECG/class pairs per condition. The summary records elapsed seconds for each condition in `per_condition_seconds`.
+
+## Interactive viewer
+
+Install the app extra with `python -m pip install -e ".[app]"`. Start the viewer from the repository root.
+
+```powershell
+streamlit run app/streamlit_app.py
+```
+
+Set `ECGXAI_RUN_DIR` to the stage 05 run directory (default `artifacts/runs/ptbxl_raw_v1`). Set `ECGXAI_DATA_CONFIG` to its data YAML (default `configs/data.yaml`). The run needs stage 06 predictions and thresholds.
+
+- **Predictions.** Select a split and filter ECGs by class and decision status. Select an ECG ID to see all five probabilities, thresholds, decisions, reference labels and TP/FP/FN/TN results.
+- **12-lead ECG.** Read the signal in mV. Use the time slider to zoom. Select a class and turn on **Show heatmap** to overlay its stage 07 IG map. For an unindexed ECG, the viewer computes IG on the selected device (CPU by default). It uses `explain.yaml` beside the data YAML when present, otherwise `configs/explain.yaml`.
+- **Window evidence.** Read the true-positive cohort results for the selected split and class. Stage 10 gives enrichment, its 95% interval and the share ratio to NORM. Stage 11 gives excess logit drop and the Holm test for each fill. Stage 12 gives enrichment after stem randomization. A window is **confirmed by occlusion** only when both fills have positive excess and Holm-adjusted p < 0.05. Missing results leave empty cells with a reason.
 
 ## Configuration reference
 

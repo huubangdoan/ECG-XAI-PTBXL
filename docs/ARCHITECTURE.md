@@ -25,6 +25,8 @@ Data stages write to `processed_dir` (`data/processed/ptbxl_100hz_v1/` by defaul
 
 Model input and output: `ecgxai.models` maps z-scored `float32` ECGs `(B, 12, 1000)` to logits `(B, 5)` in `SUPERCLASSES` order. Probabilities are `sigmoid(logits)`.
 
+`src/ecgxai/app/` reads the checkpoint, stage 06 decisions and indexed IG maps. It loads waveform samples in mV and normalizes them for live IG. It reads stage 10–12 results for the selected split to build the class evidence card. `app/` contains the Streamlit entry point, controls, figure and tables. Start it with `streamlit run app/streamlit_app.py`.
+
 ## Run directory layout
 
 `ecgxai.artifacts.RunPaths` defines every path inside a run. `create_run()` reserves the run root and creates the directories. `open_run()` opens an existing run for stages 06-13.
@@ -185,6 +187,9 @@ flowchart LR
         sanity["sanity"]
     end
     heatmap["ecgxai.visualization.heatmap"]
+    app["app/streamlit_app.py"] --> viewer["ecgxai.app.viewer"]
+    app --> heatmap
+    viewer --> predict & thresholds & explain & ig & dataset & artifacts
     prep --> prepare
     prepare --> download & metadata & audit & arrays & verify
     metadata --> labels
