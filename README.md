@@ -17,6 +17,7 @@ This project classifies 12-lead ECGs from PTB-XL 1.0.3 into five diagnostic supe
 | 08 | Verify explanations (occlusion) | Done, run on the full dataset |
 | 09 | Error analysis | Done, run on the full dataset |
 | 10 | Attribution atlas (lead x R-window) | Code done, not yet run on the full dataset |
+| 11 | Window occlusion (R-window and lead) | Code done, not yet run on the full dataset |
 | app | Interactive viewer | Planned (PROJECT_PROPOSAL step 7); not implemented yet |
 
 First full run (seed 42, test fold): macro AUROC 0.925, macro AUPRC 0.820, macro F1 0.741. The occlusion test supports the Integrated Gradients attributions (one-sided Wilcoxon p = 6.6e-6, 98 patients). The full report is in [docs/RESULTS.md](docs/RESULTS.md), with a Vietnamese version in [docs/RESULTS.vi.md](docs/RESULTS.vi.md). The app has no code, command, configuration or output.
@@ -35,6 +36,7 @@ flowchart LR
     subgraph xai ["Explainability"]
         s07["07 explain"] --> s08["08 verify explanations"]
         s07 --> s10["10 attribution atlas"]
+        s10 --> s11["11 window occlusion"]
     end
     subgraph delivery ["Delivery"]
         s09["09 error analysis"] --> report["Final report"]
@@ -48,6 +50,7 @@ flowchart LR
     s06 --> s10
     s08 --> report
     s10 --> report
+    s11 --> report
     s07 -.-> app
     s06 -.-> app
     classDef planned stroke-dasharray: 5 5
@@ -64,7 +67,7 @@ Stage 07 needs only the stage 05 checkpoint. Stage 08 needs the stage 06 thresho
 ├── configs/
 │   ├── data.yaml                  # Data pipeline settings (stages 00-04)
 │   ├── train.yaml                 # Model and training settings (stage 05)
-│   └── explain.yaml               # Attribution, occlusion and atlas settings (stages 07, 08 and 10)
+│   └── explain.yaml               # Attribution, occlusion and atlas settings (stages 07, 08, 10 and 11)
 ├── data/
 │   ├── raw/                       # Verified PTB-XL source files (local only, ignored by Git)
 │   ├── interim/                   # Local scratch files (ignored by Git)
@@ -82,13 +85,13 @@ Stage 07 needs only the stage 05 checkpoint. Stage 08 needs the stage 06 thresho
 ├── scripts/                       # One command-line script per stage
 ├── src/ecgxai/
 │   ├── config.py                  # Data config schema, LEADS, SUPERCLASSES, SPLITS
-│   ├── artifacts.py               # Run directory and artifact paths (stages 05-10)
+│   ├── artifacts.py               # Run directory and artifact paths (stages 05-11)
 │   ├── io_utils.py                # SHA256, atomic writes and config hashing
 │   ├── data/                      # Stages 00-04 and the PyTorch dataset
 │   ├── models/                    # ResNet1D and the model registry
 │   ├── training/                  # Stage 05 config, trainer and command line
 │   ├── evaluation/                # Stages 06 and 09: metrics, thresholds, error analysis
-│   ├── explainability/            # Stages 07, 08 and 10: Integrated Gradients, occlusion and atlas
+│   ├── explainability/            # Stages 07, 08, 10 and 11: Integrated Gradients, occlusion and atlas
 │   ├── visualization/             # ECG attribution heatmaps
 │   └── utils/                     # Random seed helper
 ├── tests/                         # Offline pytest suite with synthetic data
@@ -111,7 +114,7 @@ python scripts/prepare_data.py --config configs/data.yaml
 On Linux or macOS, activate the environment with `source .venv/bin/activate`.
 
 - `pip install -e ".[dev]"` installs the data pipeline dependencies plus pytest and ruff. This is enough for stages 00-04.
-- `pip install -e ".[all]"` installs everything: PyTorch, Captum, Matplotlib, the notebook tools and the test tools. Stages 05-10, the DataLoader and the full test suite need it (or at least `.[xai]`).
+- `pip install -e ".[all]"` installs everything: PyTorch, Captum, Matplotlib, the notebook tools and the test tools. Stages 05-11, the DataLoader and the full test suite need it (or at least `.[xai]`).
 - `scripts/prepare_data.py` runs `download,metadata,audit,arrays,verify` in this order. Use `--steps` to run a subset, for example `--steps arrays,verify`.
 - If you already have a PTB-XL 1.0.3 copy, add `--source-dir <dir>`. The directory must hold the PTB-XL 1.0.3 layout: `SHA256SUMS.txt`, the metadata files and `records100/`. The step then copies and verifies the files with no network access.
 
@@ -206,9 +209,9 @@ Rules:
 - `PTBXLDataset` applies a per-lead z-score at load time with the train statistics of the same variant (`norm_stats_<variant>.json`). Validation and test reuse the train statistics.
 - `raw` is the main model input. `filt` exists to measure the effect of filtering (D3). Select the variant with `training.signal_variant` or the `variant` argument.
 
-## Stages 05-10
+## Stages 05-11
 
-Each stage takes `--run-dir`, except stage 05, which creates the run directory. All paths below are relative to `artifacts/runs/<run>/`. `--data-config` defaults to `configs/data.yaml` and `--device` defaults to `cpu` for stages 06-08. The full contracts are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Each stage takes `--run-dir`, except stage 05, which creates the run directory. All paths below are relative to `artifacts/runs/<run>/`. `--data-config` defaults to `configs/data.yaml` and `--device` defaults to `cpu` for stages 06-08 and 11. The full contracts are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### 05 Train
 
@@ -281,6 +284,22 @@ python scripts/10_attribution_atlas.py --run-dir artifacts/runs/<run> --explain-
   - Both figures show the `true_positive` cohort. Their captions flag partial coverage when stage 07 used `xai.max_ecgs` to index only part of the split.
 - Outputs: `xai_atlas/<split>_pairs.csv`, `xai_atlas/<split>_cells.csv`, `xai_atlas/<split>_beat_profile.csv`, `xai_atlas/<split>_atlas.png`, `xai_atlas/<split>_beat.png`, `xai_atlas/<split>_summary.json`.
 
+### 11 Window occlusion
+
+```powershell
+python scripts/11_window_occlusion.py --run-dir artifacts/runs/<run> --explain-config configs/explain.yaml --device cuda
+```
+
+- Options: `--split val|test` (default `xai.target_split`), `--device auto|cpu|cuda` (default `cpu`).
+- Config keys: `xai.seed`, `xai.target_split`.
+- Inputs: the stage 10 summary and pairs CSV, `checkpoints/best.pt`, `thresholds.json`, split predictions, attribution indexes (`index.csv` and `index.json`) and the processed split with its manifest.
+- Before running: if the stage 10 summary lacks `outputs.pairs_sha256`, rerun stage 10 for this split in the same run directory.
+- Behavior: stage 11 uses true-positive atlas pairs with at least three detected beats and finite IG shares for all six windows and twelve leads. It checks the detected windows and the original class probability against the atlas.
+  - For each window, it occludes that window in every beat on all leads using zero and linear-interpolation fills. Five circular shifts of the mask provide time-matched controls. It also zeros each of the 12 leads separately.
+  - A logit drop is the original class logit minus the occluded logit. The figure shows `mean_excess_logit`, the patient-weighted mean of the window drop minus the mean control drop. The summary selects `top_window` per fill by `mean_excess_per_time`, which divides each pair’s excess by its masked time fraction before averaging. The class’s `ig_top_window` comes from its largest stage 10 true-positive enrichment mean.
+  - Patient bootstrap intervals and one-sided Wilcoxon tests use patient means. Holm adjustment covers the window-excess tests across all classes and both fills. Spearman rank agreement compares IG share with raw `drop_logit` across windows or across leads within each ECG/class pair.
+- Outputs: `xai_faithfulness/<split>_window_pairs.csv`, `xai_faithfulness/<split>_window.png`, `xai_faithfulness/<split>_window_summary.json`.
+
 ## Configuration reference
 
 Paths in all three files are relative to the repository root.
@@ -352,11 +371,11 @@ Paths in all three files are relative to the repository root.
 | `xai.baseline` | `zeros` (the train mean in z-score space) or `gaussian` (N(0, 0.1) per ECG) |
 | `xai.n_steps` | Integration steps |
 | `xai.internal_batch_size` | Batch size inside Captum; `null` means one batch |
-| `xai.target_split` | Default split for stages 07, 08 and 10 (`val` or `test`) |
+| `xai.target_split` | Default split for stages 07, 08, 10 and 11 (`val` or `test`) |
 | `xai.max_ecgs` | Explain only the first N ECGs by `ecg_id`; `null` explains all |
 | `xai.n_figures_per_class` | Heatmaps per class |
 | `xai.color_percentile` | Percentile of absolute attribution that sets the heatmap color limit |
-| `xai.seed` | Seed for the gaussian baseline, occlusion sampling and patient bootstrap. Stages 08 and 10 must use the stage 07 value |
+| `xai.seed` | Seed for the gaussian baseline, occlusion sampling and patient bootstrap. Stages 08, 10 and 11 must use the stage 07 value |
 | `xai.occlusion.window_size` | Occlusion window in samples |
 | `xai.occlusion.step_size` | Step between window starts in samples |
 | `xai.occlusion.n_verification_samples` | Maximum (ECG, class) pairs per occlusion check |
@@ -376,10 +395,10 @@ python -m pytest -q
 ## Reproducibility
 
 - **SHA256 pin.** `download.checksums_sha256` pins `SHA256SUMS.txt`. Every downloaded file must match its SHA256 in that manifest. `.gitattributes` sets `data/** -text` so Git never changes line endings under `data/`.
-- **Seeds.** `training.seed` seeds Python, NumPy, PyTorch and the train shuffle. `xai.seed` seeds the gaussian baseline, the occlusion sampling and control windows, and the stage 10 patient bootstrap.
-- **Config hash.** `manifest.json` stores `config_hash`, a SHA256 of the validated data config. Stage 05 copies it into every checkpoint as `data_config_hash`. Stages 06, 07, 08 and 10 refuse processed data with a different hash.
+- **Seeds.** `training.seed` seeds Python, NumPy, PyTorch and the train shuffle. `xai.seed` seeds the gaussian baseline, the occlusion sampling and control windows, and the patient bootstrap in stages 10 and 11.
+- **Config hash.** `manifest.json` stores `config_hash`, a SHA256 of the validated data config. Stage 05 copies it into every checkpoint as `data_config_hash`. Stages 06, 07, 08, 10 and 11 refuse processed data with a different hash.
 - **Versioned processed directory.** A changed data decision gets a new `ptbxl_100hz_vN` directory. Step 03 refuses to rebuild over a changed configuration unless you pass `--force`.
-- **Exclusive run directories.** Stage 05 creates a new run directory and fails if it exists. Stages 06-10 write only into an existing run directory.
+- **Exclusive run directories.** Stage 05 creates a new run directory and fails if it exists. Stages 06-11 write only into an existing run directory.
 - **Provenance.** `thresholds.json`, `attributions/<split>/index.json` and `xai_verification/<split>_summary.json` record the checkpoint SHA256. Later stages reject stale files. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Branching workflow

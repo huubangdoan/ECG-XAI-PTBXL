@@ -81,7 +81,8 @@ def test_atlas_publication_and_explain_invalidation(explained):
     assert len(pd.read_csv(directory / "val_cells.csv")) == 720
     assert len(pd.read_csv(directory / "val_beat_profile.csv")) == 800
     assert set(summary) == {"provenance", "fs", "n_samples", "window_ms", "fingerprints",
-                            "max_abs_prob_diff", "coverage", "detection", "groups"}
+                            "max_abs_prob_diff", "coverage", "detection", "groups", "outputs"}
+    assert summary["outputs"] == {"pairs_sha256": sha256_file(directory / "val_pairs.csv")}
     sidecar = attribution_sidecar(paths, "val")
     identity = read_json(sidecar)
     keys = ("checkpoint_sha256", "data_config_hash", "signal_variant", "baseline", "n_steps", "seed")

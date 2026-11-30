@@ -469,6 +469,7 @@ def atlas_run(
 
     marker = paths.atlas(split, "summary")
     marker.unlink(missing_ok=True)
+    paths.faithfulness(split, "window_summary").unlink(missing_ok=True)
     for kind in ("atlas", "beat"):
         paths.atlas(split, kind).unlink(missing_ok=True)
     tables = atlas_tables(pairs, ecg_ids, load_x, load_attribution, fs=cfg.sampling_rate, seed=xai.seed)
@@ -486,6 +487,7 @@ def atlas_run(
     }
     for kind in ("pairs", "cells", "beat_profile"):
         atomic_write_csv(paths.atlas(split, kind), getattr(tables, kind))
+    summary["outputs"] = {"pairs_sha256": sha256_file(paths.atlas(split, "pairs"))}
     coverage = summary["coverage"]
     caption = f"{split}: {coverage['n_indexed_ecgs']} of {coverage['n_split_ecgs']} ECGs indexed"
     if not coverage["full_coverage"]:

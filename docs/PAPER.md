@@ -1,0 +1,498 @@
+# Where Does a 12-Lead ECG Classifier Look? A Patient-Weighted Attribution Atlas and Faithfulness Audit of Integrated Gradients on PTB-XL
+
+**Working paper, version of 2026-11-30.** Project: *Explainable ECG-Based Heart Failure Prediction with Evidence-Grounded Report Generation*. Code: branch `develop`, commit `48d122dca`. Run: `ptbxl_raw_v1`, checkpoint SHA256 `b7489d1b…5f86`.
+
+> **Status of the results.** Sections 4.1-4.6 report completed runs of stages 05-10 on the full PTB-XL dataset. Section 4.7 describes stage 11 (window-level occlusion with time-matched controls). Its code is under construction and it has no results yet. The paper states this wherever it matters. No number in this paper is a projection.
+
+---
+
+## Abstract
+
+**Background.** Deep networks classify 12-lead electrocardiograms (ECGs) at expert level, and ECG foundation models now train on millions of recordings. Multimodal language models have also begun to write ECG reports. Clinical use, and any report that cites "evidence", needs explanations that are *faithful* to the model. Recent audits show that common attribution methods disagree with each other and follow signal amplitude.
+
+**Methods.** We trained a 3.85 M-parameter ResNet1D on PTB-XL 1.0.3 (100 Hz, 12 leads, recommended patient-level folds) to predict five diagnostic superclasses. We computed Integrated Gradients (IG; zero baseline, 50 steps) for all 2,146 validation ECGs and all classes. We then built a *patient-weighted attribution atlas*: positive IG mass partitioned by lead and by five fixed R-relative windows (P, PR, QRS, ST, T), with window enrichment (attribution share ÷ time share) and patient-level bootstrap intervals. Faithfulness was tested by occluding the highest-attribution 0.5 s window against a random control window.
+
+**Results.** On the held-out test fold (2,158 ECGs) the model reached a macro AUROC of 0.925, a macro AUPRC of 0.820 and a macro F1 of 0.741. This is within the published PTB-XL benchmark range (0.921-0.930). The atlas covers 2,267 true-positive (ECG, class) pairs. The QRS window held 37-58% of positive IG while covering only 13-15% of the time, an enrichment of 2.7-4.0 in every class, NORM included. The class-specific signal sits in the contrasts between classes. HYP concentrated on V5, V1 and V6, the leads of the Sokolow-Lyon criterion. CD concentrated on V1 and the inferior leads and had the widest beat profile. MI had the strongest QRS concentration. NORM was the only class with T-window enrichment above 1. STTC, CD and HYP put 2.1-2.3 times more attribution on the ST window than NORM did. Occluding the top-attribution window lowered the class probability 2.3 times more than a control window (0.028 vs 0.012; 74 of 100 pairs; one-sided Wilcoxon p = 6.6 × 10⁻⁶ over 98 patients).
+
+**Conclusions.** IG attributions are faithful in a weak, local sense. The QRS dominance is consistent with the amplitude coupling built into zero-baseline IG, so absolute window shares should not be read as clinical evidence. Contrasts between classes, measured at patient level, are the informative part of the atlas. Evidence-grounded ECG report generation should use only evidence that passes such faithfulness and contrast checks.
+
+**Keywords:** electrocardiogram, explainable AI, Integrated Gradients, attribution faithfulness, PTB-XL, ResNet, heart failure, report generation.
+
+---
+
+## 1. Introduction
+
+### 1.1 Clinical motivation
+
+Heart failure (HF) affects tens of millions of people worldwide. Its diagnosis starts with simple tests, and the 12-lead ECG is one of them. The 2021 ESC guideline recommends an ECG in every patient with suspected HF, because a completely normal ECG makes HF unlikely [1]. AI-enabled ECG (AI-ECG) has made this signal much more useful. A convolutional network detected left ventricular systolic dysfunction from the ECG alone [2], and a 2025 model trained on more than a million ECG-echocardiogram pairs detected structural heart disease, outperformed cardiologists in a controlled reading and was tested prospectively [3]. Before these, deep networks reached cardiologist-level arrhythmia detection [4] and automatic 12-lead diagnosis [5].
+
+PTB-XL [6] is the standard public benchmark for multi-label 12-lead ECG classification, with a documented label hierarchy, recommended patient-level folds and a published benchmark [7]. Since 2024 the field has moved toward *foundation models* pretrained on millions of ECGs: ECGFounder (10.7 M ECGs, NEJM AI 2025) [8], ECG-FM (JAMIA Open 2025) [9] and HuBERT-ECG (9.1 M ECGs) [10]. An ICLR 2026 benchmark of eight such models across 26 tasks found that only three consistently beat strong supervised baselines, and that a compact 3.8 M-parameter state-space model was competitive with them [11]. A 2026 study showed that published 12-lead foundation models lose 12-35 AUROC points when only one or two leads are available [12]. Model size alone does not settle the question of what these networks rely on.
+
+### 1.2 The explanation gap
+
+Two developments make faithful explanation urgent. First, regulation: the EU AI Act (Regulation 2024/1689) classifies most medical AI as high-risk and requires transparency and human oversight [29]. Second, *ECG report generation* with multimodal language models: MEIT [24], ECG-Chat [25], PULSE [26] and GEM [27] produce free-text interpretations. GEM (NeurIPS 2025) explicitly grounds its statements in heartbeat-level features. A report that says "ST depression in V5-V6 supports the prediction" is only trustworthy if the model's decision actually depended on that region. Otherwise the report is a plausible story, not evidence.
+
+Post-hoc attribution methods such as Integrated Gradients (IG) [13] are the usual source of such evidence. Their reliability is in doubt. Saliency maps can survive the randomization of model weights [15]. They can depend strongly on the baseline [14]. They can change under input shifts that do not change the model [18]. For ECGs specifically, a 2026 study of 12 attribution methods on 873,710 median-beat ECGs found low agreement between methods and instability across model variants [21]. Another 2026 study of 13 gradient-based methods on PTB-XL found that methods transferred from computer vision follow signal amplitude rather than clinical relevance, and that 9 of the 13 methods fall below chance for at least one condition [22]. Explanations are often judged by how plausible they look. Plausibility is not faithfulness [28, 38].
+
+### 1.3 This work
+
+This paper audits IG for a standard 12-lead classifier at *dataset scale* rather than by inspecting single heatmaps. We ask three questions, taken from the project proposal:
+
+- **RQ1 (classification).** How well does a ResNet1D classify 12-lead ECGs into the five PTB-XL diagnostic superclasses?
+- **RQ2 (explanation).** Which leads and which phases of the cardiac cycle receive positive IG attribution for each class, measured over all patients rather than chosen examples?
+- **RQ3 (verification).** Do the regions with high IG attribution influence the model output more than control regions do?
+
+**Contributions.**
+
+1. **A reproducible, provenance-checked pipeline** (stages 00-10). Each stage checks the hashes of its inputs (checkpoint, thresholds, predictions, processed arrays, attribution index) and publishes a completion marker last, so results from different runs cannot be mixed silently (Section 3.8).
+2. **A patient-weighted attribution atlas** of all 2,146 validation ECGs (10,730 attribution maps). It partitions positive IG by lead and fixed R-relative window, reports *enrichment* (attribution share ÷ time share) with patient-level bootstrap intervals, and averages beats around the R peak (Sections 3.6 and 4.5).
+3. **A faithfulness test and an analysis of amplitude coupling.** A local occlusion test (Section 4.6) shows that IG is faithful in a weak sense. A short derivation (Section 3.5) shows why zero-baseline IG favours high-amplitude samples, which explains the QRS dominance we observe in every class.
+4. **Contrastive reading of the atlas.** The class-specific information is in the contrasts between classes, not in the absolute window shares. These contrasts match known ECG criteria for HYP and CD, partly match for MI and are weak for STTC (Section 4.8).
+5. **The design of a window-level occlusion stage** with time-matched circular-shift controls and two fill strategies (Section 3.7), which tests the atlas claims directly.
+
+PTB-XL has no HF or ejection-fraction labels, so this paper does not predict HF. MI and left ventricular hypertrophy are two of the most common substrates of HF [1]. The explanation and verification tools here are the base for the HF and report-generation stages planned in Section 6.
+
+---
+
+## 2. Related Work
+
+### 2.1 Deep learning for 12-lead ECG classification
+
+End-to-end convolutional networks on raw ECG waveforms are now standard [4, 5]. On PTB-XL, Strodthoff et al. [7] benchmarked convolutional, recurrent and wavelet models on the recommended folds. For the five-superclass task at 100 Hz, the best test macro AUROCs were 0.930 (`resnet1d_wang`), 0.928 (`xresnet1d101`) and 0.927 (LSTM). Self-supervised pretraining on ECGs improved downstream results [37]. Our model is a plain ResNet [30] adapted to one-dimensional signals. We deliberately do not chase the state of the art, because the audit is the contribution.
+
+### 2.2 ECG foundation models (2024-2026)
+
+ECGFounder [8] trained a supervised RegNet-style CNN on about 10.7 M ECGs with 150 labels from the Harvard-Emory ECG Database. ECG-FM [9] combined masked reconstruction and contrastive learning on about 1.5 M ECGs and reported AUROC 0.929 for LVEF ≤ 40%. HuBERT-ECG [10] adapted the HuBERT speech model to 9.1 M ECGs from four countries. Independent benchmarks are sobering. Al-Masud et al. [11] found that only three of eight foundation models consistently beat supervised baselines in adult ECG interpretation, and that large gaps remain in structure, outcome and patient characterization tasks. Coppola et al. [12] reported zero-shot AUROCs of 41-81% for published models on point-of-care data. Filice et al. [39] argued for benchmarks that look past accuracy at the learned representations. These results motivate auditing *what* a model uses, at any scale.
+
+### 2.3 Attribution methods and their evaluation
+
+Gradient-based attributions include saliency maps [42], Grad-CAM [41], Layer-wise Relevance Propagation (LRP) [40] and Integrated Gradients [13]. IG satisfies completeness (attributions sum to the difference in output between input and baseline) and implementation invariance [13]. Its result depends on the baseline [14]. Perturbation methods such as occlusion [17] measure output changes directly but must handle the out-of-distribution inputs they create. Evaluation protocols include parameter-randomization sanity checks [15], remove-and-retrain [16] and robustness checks [18]. Doshi-Velez and Kim [38] separate application-, human- and function-grounded evaluation. Ghassemi et al. [28] warned that explanations in health care are often mistaken for justification.
+
+### 2.4 Explainable AI for ECGs
+
+Suh et al. [19] proposed ECG-specific localization and degradation metrics for eleven attribution methods. Wagner et al. [20] combined local attributions with global, concept-based analyses on PTB-XL and its successors. They proposed sanity checks for ECG explanations and used dataset-wide statistics to test agreement with cardiologists' decision rules. Arends et al. [21] (EHJ Digital Health, 2026) found poor agreement and limited reliability across 12 methods and recommended task-specific sanity checks. Gumpfer et al. [22] (2026) scored 13 gradient-based methods against guideline-derived reference regions on PTB-XL and found amplitude-driven attribution: mean Spearman correlations with amplitude up to 0.69, and for ischemia, ST-segment relevance between 4.6% and 63.8% depending on the method. Getnet et al. [23] proposed a shift-invariant baseline and aggregated relevance by cardiac phase.
+
+Our atlas is closest to the dataset-wide analyses of [20] and [22]. It differs in three ways. (i) It weights patients, not ECGs or beats, so patients with many ECGs do not dominate. (ii) It normalizes by the time each window occupies (enrichment), which separates "the model looks here" from "this window is long". (iii) It sits in a pipeline with explicit provenance checks and a planned occlusion test of the same windows.
+
+### 2.5 ECG-language models and evidence-grounded reports
+
+MEIT [24] introduced instruction tuning of language models for ECG report generation with ECG-report pairs. ECG-Chat [25] aligned an ECG encoder with a large language model for diagnosis and structured reports. PULSE [26] targeted ECG *images* and introduced the ECGBench benchmark. GEM [27] combined raw signals, plotted ECGs and text, and trained on heartbeat-level grounded instructions. These systems ground text in *features* of the signal. They do not test whether the classifier's decision depended on those features. We argue that evidence for a report should pass a faithfulness test such as the ones in this paper.
+
+### 2.6 AI-ECG for heart failure
+
+AI-ECG detects reduced ejection fraction [2] and, with large paired echocardiography datasets, a broad range of structural heart diseases [3]. ECG-FM [9] also reports LVEF prediction. The proposed project extends from PTB-XL superclasses toward HF-related targets (Section 6).
+
+---
+
+## 3. Methodology
+
+### 3.1 Data
+
+We used PTB-XL 1.0.3 [6] at 100 Hz. Each record is a 10 s, 12-lead ECG (leads I, II, III, aVR, aVL, aVF, V1-V6), stored as a 12 × 1,000 array. Labels are the five diagnostic superclasses NORM, MI, STTC, CD and HYP, derived from `scp_codes` and `scp_statements.csv`. A record can have several labels. We counted a superclass as positive even when the SCP likelihood was 0 (decision D1). We excluded the 411 records without a diagnostic superclass (decision D2). The split follows the recommended patient-level folds: folds 1-8 for training (17,084 ECGs), fold 9 for validation (2,146) and fold 10 for testing (2,158). No patient appears in two splits.
+
+| Superclass | Positives, all splits | Validation positives | Test positives |
+| --- | --- | --- | --- |
+| NORM | 9,514 | 955 | 963 |
+| MI | 5,469 | 540 | 550 |
+| STTC | 5,235 | 528 | 521 |
+| CD | 4,898 | 495 | 496 |
+| HYP | 2,649 | 268 | 262 |
+
+### 3.2 Preprocessing and model
+
+The input is the unfiltered signal in mV, z-scored per lead with the mean and standard deviation of the training fold. In z-score space, 0 equals the training mean of each lead.
+
+The ResNet1D [30] has a stem (convolution with kernel 7 and stride 2, batch normalization, ReLU, max pooling), four residual stages of two basic blocks with 64, 128, 256 and 512 channels (each new stage halves the time axis), global average pooling, dropout 0.2 and a linear layer with five logits. It has 3,851,397 parameters.
+
+### 3.3 Training, thresholds and metrics
+
+We minimized `BCEWithLogitsLoss` with AdamW (learning rate 10⁻³, weight decay 10⁻⁴, batch 64, at most 50 epochs). The learning rate was halved when the validation macro AUROC plateaued for 3 epochs, and training stopped after 10 epochs without improvement. The checkpoint is the epoch with the best validation macro AUROC. The seed was 42, and training ran on an RTX 3090.
+
+Per-class decision thresholds were chosen on the validation fold from {0.05, 0.10, …, 0.95} by maximum F1 (ties go to the value closest to 0.5, then to the lower one). We report AUROC, AUPRC, F1, precision, recall and Hamming loss. The test fold was used once.
+
+### 3.4 Integrated Gradients
+
+For class c with logit $f_c$, input $x \in \mathbb{R}^{12 \times T}$ and baseline $x'$, IG [13] assigns to lead $\ell$ and sample $t$
+
+$$
+A_{\ell,t} \;=\; (x_{\ell,t} - x'_{\ell,t}) \int_0^1 \frac{\partial f_c\big(x' + \alpha (x - x')\big)}{\partial x_{\ell,t}} \, d\alpha ,
+\qquad \sum_{\ell,t} A_{\ell,t} = f_c(x) - f_c(x') .
+$$
+
+We used Captum [31] on the pre-sigmoid logit, the zero baseline (the per-lead training mean), 50 Gauss-Legendre steps, and every validation ECG for every class: 2,146 × 5 = 10,730 maps of size 12 × 1,000.
+
+### 3.5 Why zero-baseline IG favours high amplitude
+
+With $x' = 0$ the definition becomes
+
+$$
+A_{\ell,t} = x_{\ell,t} \cdot \bar g_{\ell,t}, \qquad \bar g_{\ell,t} = \int_0^1 \partial_{\ell,t} f_c(\alpha x)\, d\alpha .
+$$
+
+The attribution is the input value multiplied by a path-averaged gradient. In z-score space $x_{\ell,t}$ is the deviation from the lead mean, and the QRS complex holds the largest deviations. Unless $\bar g$ is systematically smaller at QRS samples, attribution mass follows amplitude. Low-amplitude regions such as the PR and ST segments, whose clinical meaning lies in small deviations from the isoelectric line, receive little attribution *by construction*. This is not a flaw of the implementation. It is the expected behaviour of the method, and it matches the amplitude-driven attribution reported in [22]. Therefore we read absolute window shares with caution and compare classes (Section 4.8).
+
+### 3.6 The attribution atlas (stage 10)
+
+**Cohorts.** A (ECG, class) pair is *predicted* when the class probability reaches its validation threshold, and *true positive* when, in addition, the label is 1. All figures use the true-positive cohort.
+
+**R peaks and windows.** We detected R peaks on the envelope $e_t = \sum_\ell |x_{\ell,t} - \operatorname{median}(x_\ell)|$ with `scipy.signal.find_peaks`, a minimum distance of 0.3 s and a prominence of $0.35\,(P_{99}(e) - \operatorname{median}(e))$. Around each peak, fixed half-open windows (in ms) are P [−250, −120), PR [−120, −50), QRS [−50, 60), ST [60, 180) and T [180, 400). Where beats overlap, the priority is QRS > ST > PR > T > P. All remaining samples are "other". These windows approximate the cardiac phases. They are not a delineation of individual waves.
+
+**Shares.** Only positive attribution is counted, $[A]_+ = \max(A, 0)$. For window $w$ and lead $\ell$,
+
+$$
+s_{\ell,w} = \frac{\sum_{t:\,w(t)=w} [A_{\ell,t}]_+}{\sum_{\ell',t'} [A_{\ell',t'}]_+}, \qquad
+s_w = \sum_\ell s_{\ell,w}, \qquad
+\tau_w = \frac{|\{t : w(t) = w\}|}{T}.
+$$
+
+**Patient weighting and enrichment.** We first average within patient, then across patients. Enrichment is
+
+$$
+E_w = \frac{\frac{1}{P}\sum_{p} \bar s_{p,w}}{\frac{1}{P}\sum_{p} \bar \tau_{p,w}} ,
+$$
+
+where $\bar s_{p,w}$ and $\bar\tau_{p,w}$ are patient means. $E_w > 1$ means that window $w$ receives more positive attribution than its duration alone predicts. A 95% interval comes from 1,000 bootstrap resamples of whole patients [35] when at least 10 patients qualify. Lead × window cells use pairs with positive mass and at least 3 detected beats.
+
+**Beat profile.** For each pair we summed positive attribution over leads, cut segments from −300 ms to +500 ms around every complete beat, summed them and normalized to unit mass. Profiles were then averaged within and across patients.
+
+### 3.7 Faithfulness tests
+
+**Stage 08: local window occlusion (completed).** From the predicted pairs of the validation fold we sampled 100 pairs. In each, we found the 0.5 s window (50 samples, step 25) with the largest positive attribution summed over all leads, and drew a random non-overlapping control window of the same size. Each window was set to 0 (the training mean) on all 12 leads. A one-sided Wilcoxon signed-rank test [34] compared the per-patient mean of (drop in the high window − drop in the control window) against zero.
+
+**Stage 11: window-level occlusion with time-matched controls (designed; results pending).** For every true-positive pair with at least 3 beats, every R-relative window $w$ is occluded *in all beats and all leads at once*. Two fills are used, because each creates a different kind of out-of-distribution input: *zero* (the training mean) and *linear interpolation* across each masked run, which removes the waveform shape but keeps baseline continuity. The effect is the logit drop $\Delta_w = f_c(x) - f_c(\tilde x_w)$. We use logits rather than probabilities, because true-positive probabilities near 1 saturate. Each window gets five *time-matched controls*: the same mask circularly shifted by a random offset, so it has exactly the same number and length of masked segments at other phases of the cycle. The excess drop $\Delta_w - \bar\Delta_w^{\text{ctrl}}$ and its time-normalized form, divided by $\tau_w$, are compared with IG enrichment. We report patient-weighted means, patient bootstrap intervals and one-sided Wilcoxon tests with Holm correction [33] over the family of up to 60 window × class × fill tests. The test also measures rank agreement (Spearman ρ, per pair) between IG window shares and occlusion drops, and between IG lead shares and single-lead occlusion drops. The core functions are implemented and unit-tested (22 tests). The stage runner is in progress.
+
+### 3.8 Provenance and reproducibility
+
+Each stage records and checks fingerprints of its inputs: the checkpoint SHA256, the data-configuration hash, the SHA256 of the processed arrays against the preparation manifest, the attribution index and its seed, and the thresholds and prediction files. Stage 10 also checks that the two published probability files agree within 10⁻⁴; the maximum difference on this run was 0.0. Each stage deletes its old completion marker before it computes, and writes the new marker last. A failed run therefore never leaves outputs that look current. All results come from one training run (seed 42).
+
+---
+
+## 4. Results
+
+### 4.1 Training
+
+Training stopped after 22 epochs. The best validation macro AUROC (0.930) occurred at epoch 12, which became the checkpoint. After epoch 12 the training loss kept falling (0.223 → 0.073) while the validation loss rose (0.276 → 0.478). Early stopping and checkpoint selection contained this overfitting. Training took 72 s on the RTX 3090 (Appendix A).
+
+### 4.2 Classification performance (RQ1)
+
+**Table 1.** Test fold (2,158 ECGs, used once). Thresholds were chosen on the validation fold.
+
+| Class | Threshold | AUROC | AUPRC | F1 | Precision | Recall | Positives |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| NORM | 0.50 | 0.944 | 0.925 | 0.859 | 0.817 | 0.904 | 963 |
+| MI | 0.30 | 0.925 | 0.831 | 0.742 | 0.745 | 0.738 | 550 |
+| STTC | 0.40 | 0.932 | 0.827 | 0.755 | 0.701 | 0.818 | 521 |
+| CD | 0.60 | 0.920 | 0.846 | 0.748 | 0.781 | 0.718 | 496 |
+| HYP | 0.20 | 0.905 | 0.669 | 0.602 | 0.570 | 0.637 | 262 |
+| **Macro** | | **0.925** | **0.820** | **0.741** | | | Hamming loss 0.121 |
+
+The validation macro AUROC was 0.930 and the test macro AUROC 0.925, so threshold and checkpoint selection did not visibly overfit the validation fold. The test metrics were recomputed independently from the saved predictions and matched exactly.
+
+**Table 2.** Comparison with the PTB-XL benchmark [7] (super-diagnostic task, 100 Hz, test macro AUROC). The comparison is not controlled: training details, label handling and the number of runs differ.
+
+| Model | Macro AUROC |
+| --- | --- |
+| resnet1d_wang [7] | 0.930 (±0.006) |
+| xresnet1d101 [7] | 0.928 (±0.006) |
+| lstm [7] | 0.927 (±0.005) |
+| fcn_wang [7] | 0.925 (±0.006) |
+| inception1d [7] | 0.921 (±0.006) |
+| **This work, ResNet1D** | **0.925** |
+
+HYP was the hardest class: the fewest positives, the lowest AUPRC (0.669) and the lowest threshold (0.20). The model over-predicted NORM (195 false positives vs 92 false negatives) and STTC (182 vs 95), and missed CD more often than it over-called it (140 false negatives vs 100 false positives). In total, 858 of the 2,158 test ECGs (39.8%) had at least one wrong label. MI was detected better in men than in women (F1 0.773 vs 0.704), and performance fell for MI, STTC and HYP in patients aged 80 or older (Appendix D). Several subgroup cells hold fewer than 40 positives, so these differences are not conclusive.
+
+### 4.3 Single-ECG heatmaps
+
+Figure 1 shows a validation ECG predicted as MI (p = 0.994). Positive attribution follows the QRS complexes of every beat, most strongly in II, III, aVF and V1-V3. Figure 2 shows an ECG predicted as NORM (p = 0.999). There, IG gives some of its strongest attribution to a baseline jump in V2. Single heatmaps can therefore look convincing and still highlight artifacts, which is why we analyse attributions at dataset scale.
+
+![Figure 1](figures/results/val_00184_mi.png)
+
+*Figure 1. IG for validation ECG 184, class MI (p = 0.994). Red raises the MI logit, blue lowers it.*
+
+![Figure 2](figures/results/val_00062_norm.png)
+
+*Figure 2. IG for validation ECG 62, class NORM (p = 0.999). The baseline artifact in V2 (0.3-1.3 s) receives strong attribution.*
+
+### 4.4 Atlas coverage
+
+The atlas covers all 2,146 validation ECGs (full coverage). The detector found at least 3 beats in every ECG. The median heart rate was 72.6 bpm, and the median RR coefficient of variation per pair was 0.028. There were 2,979 predicted pairs and 2,267 true-positive pairs. No pair had zero positive mass, so none was excluded.
+
+| Class | True-positive pairs | Patients | Predicted pairs | Patients |
+| --- | --- | --- | --- | --- |
+| NORM | 863 | 818 | 1,038 | 969 |
+| MI | 410 | 369 | 555 | 488 |
+| STTC | 440 | 397 | 621 | 556 |
+| CD | 378 | 338 | 461 | 407 |
+| HYP | 176 | 161 | 304 | 280 |
+
+### 4.5 Where the model looks (RQ2)
+
+**Window shares and enrichment.** Table 3 gives the patient-weighted share of positive IG per window, its time share, and the enrichment with its 95% patient-bootstrap interval.
+
+**Table 3.** True-positive cohort. *s* = share of positive IG, *τ* = share of time, *E* = enrichment [95% CI].
+
+| Class | Window | s | τ | E [95% CI] |
+| --- | --- | --- | --- | --- |
+| NORM | QRS | 0.404 | 0.131 | **3.09** [3.04, 3.13] |
+| | T | 0.300 | 0.250 | **1.20** [1.18, 1.22] |
+| | PR | 0.055 | 0.083 | 0.66 [0.64, 0.69] |
+| | P | 0.075 | 0.143 | 0.53 [0.52, 0.54] |
+| | ST | 0.059 | 0.142 | 0.42 [0.41, 0.43] |
+| | other | 0.107 | 0.252 | 0.42 [0.41, 0.43] |
+| MI | QRS | 0.578 | 0.145 | **3.99** [3.88, 4.11] |
+| | PR | 0.079 | 0.092 | 0.87 [0.83, 0.90] |
+| | ST | 0.080 | 0.157 | 0.51 [0.49, 0.54] |
+| | T | 0.128 | 0.270 | 0.48 [0.45, 0.50] |
+| | P | 0.065 | 0.137 | 0.48 [0.46, 0.49] |
+| | other | 0.069 | 0.201 | 0.34 [0.33, 0.36] |
+| STTC | QRS | 0.407 | 0.143 | **2.85** [2.77, 2.93] |
+| | T | 0.239 | 0.268 | 0.89 [0.86, 0.93] |
+| | PR | 0.073 | 0.091 | 0.80 [0.77, 0.83] |
+| | ST | 0.123 | 0.155 | 0.80 [0.77, 0.82] |
+| | P | 0.081 | 0.139 | 0.59 [0.57, 0.60] |
+| | other | 0.077 | 0.205 | 0.38 [0.36, 0.39] |
+| CD | QRS | 0.496 | 0.142 | **3.51** [3.40, 3.61] |
+| | ST | 0.125 | 0.153 | 0.82 [0.78, 0.86] |
+| | P | 0.099 | 0.138 | 0.72 [0.68, 0.76] |
+| | PR | 0.062 | 0.090 | 0.69 [0.66, 0.72] |
+| | T | 0.131 | 0.265 | 0.49 [0.48, 0.51] |
+| | other | 0.087 | 0.213 | 0.41 [0.39, 0.43] |
+| HYP | QRS | 0.369 | 0.137 | **2.69** [2.58, 2.82] |
+| | T | 0.241 | 0.260 | 0.93 [0.89, 0.98] |
+| | ST | 0.138 | 0.149 | 0.93 [0.88, 0.98] |
+| | P | 0.090 | 0.137 | 0.66 [0.61, 0.70] |
+| | PR | 0.048 | 0.087 | 0.56 [0.52, 0.60] |
+| | other | 0.114 | 0.231 | 0.49 [0.46, 0.52] |
+
+The QRS window is enriched 2.7-4.0-fold in every class, including NORM. Only one other enrichment exceeds 1: the T window for NORM (1.20). The intervals are narrow (all widths below 0.25), so these are precise estimates *of the model's attribution*, not of clinical truth. The predicted cohort gives nearly identical values (Appendix B), so the atlas describes the model's decision pattern regardless of label correctness.
+
+**Leads.** Table 4 lists the three leads with the largest patient-weighted share of positive IG, and the strongest lead × window cells.
+
+**Table 4.** True-positive cohort, lead shares (sum to 1 over 12 leads; uniform = 0.083).
+
+| Class | Top leads (share) | Strongest cells (share) |
+| --- | --- | --- |
+| NORM | V5 0.129, aVR 0.105, V6 0.104 | aVR-QRS 0.055, V5-QRS 0.049, V5-T 0.048 |
+| MI | V1 0.111, V5 0.111, aVL 0.091, aVF 0.091 | V5-QRS 0.076, V1-QRS 0.068, III-QRS 0.054 |
+| STTC | V2 0.111, V5 0.098, V6 0.093 | V2-QRS 0.060, aVR-QRS 0.046, V3-QRS 0.043 |
+| CD | V1 0.136, aVF 0.105, III 0.104 | V1-QRS 0.078, III-QRS 0.061, aVF-QRS 0.056 |
+| HYP | V5 0.138, V1 0.121, V6 0.100 | V5-QRS 0.065, V1-QRS 0.055, V6-QRS 0.036 |
+
+![Figure 3](figures/results/val_atlas.png)
+
+*Figure 3. Attribution atlas, true-positive cohort, validation fold (2,146 of 2,146 ECGs). Each cell is the patient-weighted mean share of positive IG for one lead (rows) and one R-relative window (columns). One colour scale is shared by all panels.*
+
+**Beat profile.** All classes peak at the R peak (0 ms; Figure 4). The peak is highest for NORM (0.143 of the profile mass per 10 ms bin) and MI (0.125), and lowest and widest for CD (0.073). For CD the profile stays above half of its peak from −20 to +40 ms, against −10 to +10 ms for MI and HYP. Secondary maxima appear after the QRS: NORM at +260 ms (0.030), STTC at +190 ms (0.020) and HYP at +210 ms (0.018). MI and CD have almost no secondary maximum (below 0.009).
+
+![Figure 4](figures/results/val_beat.png)
+
+*Figure 4. Beat-averaged positive IG around the R peak, true-positive cohort. Legend counts are patients.*
+
+### 4.6 Local faithfulness (RQ3)
+
+**Table 5.** Stage 08 occlusion test (validation, predicted pairs).
+
+| Measure | Value |
+| --- | --- |
+| Pairs / patients | 100 / 98 |
+| Mean probability drop, high-attribution window | 0.0277 |
+| Mean probability drop, control window | 0.0119 |
+| Median drop, high / control | 0.0174 / 0.0079 |
+| Pairs where high > control | 74% |
+| One-sided Wilcoxon (per-patient means) | W = 3655, p = 6.6 × 10⁻⁶ |
+
+Per class (10-30 pairs each, descriptive only), the high window beat the control in 90% of HYP pairs, 80% of NORM and CD pairs, 67% of STTC pairs and 61% of MI pairs.
+
+### 4.7 Window-level occlusion (stage 11): pending
+
+Stage 11 will test the atlas claims of Section 4.5 directly. Is the QRS window more important *per unit of time* than the ST or T windows when all beats are occluded at once and compared with time-matched controls? Do classes differ in the same way as their IG contrasts? The core functions are implemented and tested. The stage runner, its documentation and the run on the school machine are pending. This section will report those results when they exist. **No conclusion of this paper depends on stage 11.**
+
+### 4.8 Analysis
+
+**(a) QRS dominance is the expected behaviour of the method, not a finding about disease.** The QRS window wins in every class, NORM included, and its enrichment (2.7-4.0) is of the same order as its amplitude advantage in z-score space. This is what Section 3.5 predicts for zero-baseline IG, and what Gumpfer et al. [22] found for gradient methods on PTB-XL. A naive reading ("the model diagnoses MI from the QRS") over-interprets an artifact of the method. Stage 08 shows only that the top window matters more than a random one. It cannot separate "QRS is important to the model" from "QRS is large".
+
+**(b) The class-specific information is in the contrasts.** Taking NORM as the reference, the share of positive IG in the ST window is 1.36 times larger for MI, 2.08 for STTC, 2.12 for CD and 2.34 for HYP (0.080, 0.123, 0.125 and 0.138 vs 0.059). The T-window share is highest for NORM (0.300) and lowest for MI (0.128) and CD (0.131). The P-window share is highest for CD (0.099 vs 0.075 for NORM). Within each class the ST window is under-enriched (E < 1), but between classes it separates the repolarization classes (STTC, HYP, CD) from NORM by a factor of about 2. A study that reported only E_ST < 1 would conclude that the model ignores the ST segment, and the contrasts show that this conclusion would be wrong.
+
+**(c) Where the contrasts match ECG criteria.**
+- *HYP.* The top leads are V5, V1 and V6. The Sokolow-Lyon voltage criterion for left ventricular hypertrophy is the S wave in V1 plus the R wave in V5 or V6 [32]. HYP also has the largest ST and T shares after NORM, which is consistent with a "strain" pattern of repolarization. This is the clearest agreement in the atlas.
+- *CD.* V1 is the key lead for distinguishing right from left bundle branch block, and III and aVF are where axis deviations such as left anterior fascicular block appear. The beat profile of CD is the widest (above half-maximum from −20 to +40 ms), which is consistent with prolonged QRS duration. CD also has the largest P share, which is plausible for atrioventricular conduction disturbances. The P-window share is a weak signal, however (E = 0.72).
+- *MI.* MI has the strongest QRS concentration (E = 3.99, 58% of positive IG), spread over V1-V2, aVL, III and aVF, that is, anterior, lateral and inferior territories. This is consistent with Q waves and QRS changes of established infarction, which are common in PTB-XL. The model uses the ST window little for MI (E = 0.51, only 1.36 times NORM). This fits old infarcts but would be a weakness for acute ischemia.
+- *NORM.* NORM has the only enriched T window (1.20, with a secondary peak at +260 ms) and its highest shares in V5, aVR and V6. This suggests that the model recognizes normality partly by an upright, well-formed T wave in the lateral leads and a normally negative QRS in aVR. This "evidence of normality" is useful for HF screening, where a normal ECG argues against HF [1].
+- *STTC.* This is the weakest agreement. The class is defined by ST and T changes, yet 41% of its positive IG falls in the QRS window, and E_ST = 0.80 and E_T = 0.89 stay below 1. The secondary maximum at +190 ms and the ST contrast of 2.08 show that repolarization matters, but under zero-baseline IG it does not dominate. Two explanations are possible: genuine reliance on QRS morphology correlated with STTC, or amplitude coupling that hides low-amplitude ST evidence. Stage 11 is designed to tell these apart.
+
+**(d) Small but significant local effect.** Occluding one 0.5 s window lowered the probability by only 2.8 percentage points on average. A 10 s ECG holds about 12 beats, so the other beats still carry the same information. The planned all-beat occlusion of stage 11 removes this redundancy.
+
+**(e) Implications for evidence-grounded reports.** Raw IG maps should not be passed to a language model as "evidence": the QRS would be cited for every class. Evidence statements should be (i) contrastive, relative to NORM or to a matched population, (ii) aggregated over beats and patients, and (iii) accepted only when an occlusion test confirms them.
+
+---
+
+## 5. Conclusion
+
+A standard ResNet1D reached benchmark-level performance on PTB-XL (test macro AUROC 0.925). A dataset-scale, patient-weighted audit of its Integrated Gradients attributions showed that (1) local IG evidence is faithful in a weak sense, since occluding the top window lowered the output 2.3 times more than a control window; (2) every class concentrates attribution on the QRS window, which is the behaviour expected from zero-baseline IG; and (3) the class-specific evidence is in contrasts between classes. These contrasts reproduce the Sokolow-Lyon leads for hypertrophy and the V1 and inferior-lead pattern of conduction disturbance. They show a modest ST signal for ST/T changes. Attribution maps are therefore usable as *hypotheses* about model behaviour, and become *evidence* only after contrastive aggregation and perturbation tests.
+
+### Limitations
+
+- **One run, one architecture, one sampling rate.** All numbers come from seed 42, a ResNet1D and 100 Hz signals. At 100 Hz the QRS spans about 8-11 samples. Repeated seeds and 500 Hz data are needed.
+- **Labels.** PTB-XL labels are annotations, not confirmed diagnoses, and decision D1 includes likelihood-0 statements.
+- **Fixed windows.** The R-relative windows do not delineate waves. They shift relative to the true waves with QRS width, PR interval and heart rate. For wide-QRS CD records, part of the QRS falls into the ST window. Delineation with a validated method (for example on LUDB [36]) would sharpen the atlas.
+- **Positive IG only, one baseline.** Negative evidence is not analysed, and other baselines or methods (for example the shift-invariant baseline of [23], or LRP variants [22]) may redistribute attribution.
+- **Validation fold.** The atlas uses the validation fold, which also selected the checkpoint and thresholds. This does not leak information into the model, but the atlas describes the model on the fold that tuned it.
+- **No HF labels.** PTB-XL has no HF or ejection-fraction labels. The link to HF is indirect.
+- **Pending tests.** Stage 11 occlusion, parameter-randomization sanity checks and noise robustness have not run yet.
+
+---
+
+## 6. Future Work
+
+1. **Complete the faithfulness audit.**
+   - Stage 11 (all-beat window occlusion with time-matched controls, zero and interpolation fills).
+   - A cascading parameter-randomization sanity check [15]: re-initialize the head, then stages 4 to 1, then the stem. Recompute IG and test whether the QRS dominance survives on a random network.
+   - An amplitude-only reference attribution (|x|), to measure how much of IG is explained by amplitude alone.
+2. **Robustness (proposal direction 2).** Add controlled baseline wander, powerline, muscle and electrode-motion noise at calibrated SNRs. Measure the change in performance, prediction stability and attribution stability, and use the PTB-XL quality annotations.
+3. **Better baselines and windows.** Compare the zero baseline with a shift-invariant baseline [23], blurred or median-beat baselines and expected gradients. Replace fixed windows with a delineator validated on LUDB [36].
+4. **Statistics.** Five or more seeds, bootstrap intervals for the metrics and DeLong tests between models. Test the classifier on 500 Hz data and on external cohorts (for example the Ningbo/Chapman data).
+5. **Toward heart failure.** Fine-tune or probe the encoder on datasets with echocardiography labels, such as the released EchoNext data [3] or MIMIC-IV-ECG linked to echocardiography reports. Report LVEF ≤ 40% detection, and test whether the contrastive atlas transfers (for example MI and HYP evidence as HF substrates).
+6. **Evidence-grounded report generation.** Generate reports from structured, verified evidence rather than raw heatmaps. Each candidate statement (lead, window, direction, contrast to NORM) carries its enrichment, its bootstrap interval and its stage 11 occlusion result. Only statements that pass the thresholds go into the template or language model. Evaluate the reports for both clinical correctness and faithfulness, in the spirit of GEM [27], and add a perturbation check of the cited evidence.
+7. **Interactive application.** The Streamlit viewer (proposal deliverable 4) will show the ECG, the predictions, the heatmap and the class's atlas contrast side by side.
+
+---
+
+## References
+
+References [3], [8]-[12], [20]-[27] and [39] were checked against their journal, arXiv, PubMed or conference records on 2026-11-30 (title, first author, venue, year). "et al." marks co-authors not checked. The other references are standard works cited from their bibliographic records; check them against the publisher before submission.
+
+1. McDonagh TA, Metra M, Adamo M, et al. 2021 ESC Guidelines for the diagnosis and treatment of acute and chronic heart failure. *Eur Heart J.* 2021;42(36):3599-3726.
+2. Attia ZI, Kapa S, Lopez-Jimenez F, et al. Screening for cardiac contractile dysfunction using an artificial intelligence-enabled electrocardiogram. *Nat Med.* 2019;25:70-74.
+3. Poterucha TJ, Elias P, et al. Detecting structural heart disease from electrocardiograms using AI. *Nature.* 2025;644:221-230. doi:10.1038/s41586-025-09227-0.
+4. Hannun AY, Rajpurkar P, Haghpanahi M, et al. Cardiologist-level arrhythmia detection and classification in ambulatory electrocardiograms using a deep neural network. *Nat Med.* 2019;25:65-69.
+5. Ribeiro AH, Ribeiro MH, Paixão GMM, et al. Automatic diagnosis of the 12-lead ECG using a deep neural network. *Nat Commun.* 2020;11:1760.
+6. Wagner P, Strodthoff N, Bousseljot RD, et al. PTB-XL, a large publicly available electrocardiography dataset. *Sci Data.* 2020;7:154.
+7. Strodthoff N, Wagner P, Schaeffter T, Samek W. Deep learning for ECG analysis: benchmarks and insights from PTB-XL. *IEEE J Biomed Health Inform.* 2021;25(5):1519-1528. Benchmark values from Table II of arXiv:2004.13701.
+8. Li J, …, Hong S, et al. An electrocardiogram foundation model built on over 10 million recordings. *NEJM AI.* 2025;2(7). doi:10.1056/AIoa2401033.
+9. McKeen K, Masood S, Toma A, Rubin B, Wang B. ECG-FM: an open electrocardiogram foundation model. *JAMIA Open.* 2025;8(5):ooaf122. doi:10.1093/jamiaopen/ooaf122.
+10. Coppola E, et al. HuBERT-ECG as a self-supervised foundation model for broad and scalable cardiac applications. *medRxiv.* 2024. doi:10.1101/2024.11.14.24317328.
+11. Al-Masud MA, Lopez Alcaraz JM, Strodthoff N. Benchmarking ECG foundational models: a reality check across clinical tasks. *ICLR.* 2026. arXiv:2509.25095.
+12. Coppola E, Fiorini S, Liò P, Savardi M, Signoroni A. An ECG foundation model for zero-shot transfer from hospital to point-of-care devices. arXiv:2608.03690. 2026.
+13. Sundararajan M, Taly A, Yan Q. Axiomatic attribution for deep networks. *Proc ICML.* 2017:3319-3328.
+14. Sturmfels P, Lundberg S, Lee SI. Visualizing the impact of feature attribution baselines. *Distill.* 2020. doi:10.23915/distill.00022.
+15. Adebayo J, Gilmer J, Muelly M, Goodfellow I, Hardt M, Kim B. Sanity checks for saliency maps. *NeurIPS.* 2018.
+16. Hooker S, Erhan D, Kindermans PJ, Kim B. A benchmark for interpretability methods in deep neural networks. *NeurIPS.* 2019.
+17. Zeiler MD, Fergus R. Visualizing and understanding convolutional networks. *ECCV.* 2014:818-833.
+18. Kindermans PJ, Hooker S, Adebayo J, et al. The (un)reliability of saliency methods. In: *Explainable AI: Interpreting, Explaining and Visualizing Deep Learning.* LNCS 11700. Springer; 2019:267-280.
+19. Suh et al. Evaluating feature attribution methods for electrocardiogram. arXiv:2211.12702. 2022.
+20. Wagner P, Mehari T, Haverkamp W, Strodthoff N. Explaining deep learning for ECG analysis: building blocks for auditing and knowledge discovery. *Comput Biol Med.* 2024;176:108525. doi:10.1016/j.compbiomed.2024.108525.
+21. Arends et al. Signal or noise? Evaluating commonly used attribution methods for explaining deep neural networks in electrocardiogram classification. *Eur Heart J Digit Health.* 2026;7(3). doi:10.1093/ehjdh/ztag038.
+22. Gumpfer N, Guckert M, Sossalla S, Aßmus B, Hannig J. Beyond local inspection: global, guideline-grounded evaluation of post-hoc XAI methods for ECG classification. arXiv:2607.24035. 2026.
+23. Getnet Y, Tasissa A, Dargie W. Shift-invariant feature attribution in the application of wireless electrocardiograms. arXiv:2603.20462. 2026.
+24. Wan Z, et al. MEIT: multi-modal electrocardiogram instruction tuning on large language models for report generation. arXiv:2403.04945. 2024.
+25. Zhao Y, et al. ECG-Chat: a large ECG-language model for cardiac disease diagnosis. arXiv:2408.08849. 2024.
+26. Liu R, et al. Teach multimodal LLMs to comprehend electrocardiographic images. arXiv:2410.19008. 2024.
+27. Lan X, et al. GEM: empowering MLLM for grounded ECG understanding with time series and images. *NeurIPS.* 2025. arXiv:2503.06073.
+28. Ghassemi M, Oakden-Rayner L, Beam AL. The false hope of current approaches to explainable artificial intelligence in health care. *Lancet Digit Health.* 2021;3(11):e745-e750.
+29. European Parliament and Council. Regulation (EU) 2024/1689 laying down harmonised rules on artificial intelligence (Artificial Intelligence Act). *Off J Eur Union.* 12 July 2024.
+30. He K, Zhang X, Ren S, Sun J. Deep residual learning for image recognition. *Proc CVPR.* 2016:770-778.
+31. Kokhlikyan N, Miglani V, Martin M, et al. Captum: a unified and generic model interpretability library for PyTorch. arXiv:2009.07896. 2020.
+32. Sokolow M, Lyon TP. The ventricular complex in left ventricular hypertrophy as obtained by unipolar precordial and limb leads. *Am Heart J.* 1949;37(2):161-186.
+33. Holm S. A simple sequentially rejective multiple test procedure. *Scand J Stat.* 1979;6(2):65-70.
+34. Wilcoxon F. Individual comparisons by ranking methods. *Biometrics Bull.* 1945;1(6):80-83.
+35. Efron B, Tibshirani RJ. *An Introduction to the Bootstrap.* Chapman & Hall; 1993.
+36. Kalyakulina AI, et al. LUDB: a new open-access validation tool for electrocardiogram delineation algorithms. *IEEE Access.* 2020;8:186181-186190.
+37. Mehari T, Strodthoff N. Self-supervised representation learning from 12-lead ECG data. *Comput Biol Med.* 2022;141:105114.
+38. Doshi-Velez F, Kim B. Towards a rigorous science of interpretable machine learning. arXiv:1702.08608. 2017.
+39. Filice F, De Rose E, Bartucci S, Calimeri F, Perri S. Looking beyond accuracy: a holistic benchmark of ECG foundation models. arXiv:2601.21830. 2026.
+40. Bach S, Binder A, Montavon G, Klauschen F, Müller KR, Samek W. On pixel-wise explanations for non-linear classifier decisions by layer-wise relevance propagation. *PLoS One.* 2015;10(7):e0130140.
+41. Selvaraju RR, Cogswell M, Das A, et al. Grad-CAM: visual explanations from deep networks via gradient-based localization. *Proc ICCV.* 2017:618-626.
+42. Simonyan K, Vedaldi A, Zisserman A. Deep inside convolutional networks: visualising image classification models and saliency maps. *ICLR Workshop.* 2014.
+
+---
+
+## Appendix
+
+### A. Training history
+
+| Epoch | Train loss | Val loss | Val macro AUROC | Val macro AUPRC | LR |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0.3491 | 0.3128 | 0.9018 | 0.7671 | 0.001 |
+| 2 | 0.2985 | 0.3247 | 0.9072 | 0.7787 | 0.001 |
+| 3 | 0.2800 | 0.3025 | 0.9149 | 0.7944 | 0.001 |
+| 4 | 0.2721 | 0.2813 | 0.9224 | 0.8061 | 0.001 |
+| 5 | 0.2625 | 0.3023 | 0.9155 | 0.7938 | 0.001 |
+| 6 | 0.2559 | 0.3074 | 0.9180 | 0.7953 | 0.001 |
+| 7 | 0.2503 | 0.2936 | 0.9223 | 0.7993 | 0.001 |
+| 8 | 0.2452 | 0.2833 | 0.9243 | 0.8111 | 0.001 |
+| 9 | 0.2388 | 0.2797 | 0.9278 | 0.8142 | 0.001 |
+| 10 | 0.2356 | 0.2895 | 0.9227 | 0.8035 | 0.001 |
+| 11 | 0.2291 | 0.2873 | 0.9251 | 0.8088 | 0.001 |
+| **12** | **0.2229** | **0.2763** | **0.9304** | **0.8198** | **0.001** |
+| 13 | 0.2177 | 0.2984 | 0.9269 | 0.8118 | 0.001 |
+| 14 | 0.2134 | 0.2854 | 0.9226 | 0.8086 | 0.001 |
+| 15 | 0.2072 | 0.3006 | 0.9203 | 0.8012 | 0.001 |
+| 16 | 0.2012 | 0.2978 | 0.9253 | 0.8092 | 0.001 |
+| 17 | 0.1694 | 0.3149 | 0.9221 | 0.8057 | 0.0005 |
+| 18 | 0.1554 | 0.3255 | 0.9205 | 0.8008 | 0.0005 |
+| 19 | 0.1426 | 0.3703 | 0.9132 | 0.7869 | 0.0005 |
+| 20 | 0.1325 | 0.3818 | 0.9130 | 0.7849 | 0.0005 |
+| 21 | 0.0926 | 0.4314 | 0.9099 | 0.7836 | 0.00025 |
+| 22 | 0.0728 | 0.4776 | 0.9103 | 0.7840 | 0.00025 |
+
+### B. Enrichment, predicted cohort
+
+| Class | P | PR | QRS | ST | T | other |
+| --- | --- | --- | --- | --- | --- | --- |
+| NORM | 0.53 | 0.68 | 3.04 | 0.42 | 1.20 | 0.43 |
+| MI | 0.48 | 0.90 | 3.99 | 0.51 | 0.47 | 0.35 |
+| STTC | 0.60 | 0.82 | 2.76 | 0.81 | 0.89 | 0.39 |
+| CD | 0.75 | 0.69 | 3.47 | 0.82 | 0.50 | 0.41 |
+| HYP | 0.70 | 0.61 | 2.54 | 0.96 | 0.91 | 0.51 |
+
+Top leads in the predicted cohort: NORM V5, aVR, V6; MI V5, V1, aVL; STTC V2, V3, V5; CD V1, aVF, III; HYP V5, V1, V6.
+
+### C. Lead shares, true-positive cohort
+
+| Class | I | II | III | aVR | aVL | aVF | V1 | V2 | V3 | V4 | V5 | V6 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| NORM | .069 | .100 | .042 | .105 | .051 | .070 | .068 | .101 | .081 | .080 | .129 | .104 |
+| MI | .063 | .079 | .087 | .057 | .091 | .091 | .111 | .090 | .069 | .078 | .111 | .074 |
+| STTC | .064 | .089 | .061 | .088 | .068 | .077 | .093 | .111 | .088 | .070 | .098 | .093 |
+| CD | .059 | .093 | .104 | .060 | .079 | .105 | .136 | .101 | .075 | .050 | .073 | .065 |
+| HYP | .060 | .080 | .061 | .071 | .068 | .071 | .121 | .085 | .075 | .070 | .138 | .100 |
+
+### D. Test subgroups (AUROC)
+
+| Class | Male | Female | < 40 | 40-59 | 60-79 | ≥ 80 |
+| --- | --- | --- | --- | --- | --- | --- |
+| NORM | 0.948 | 0.940 | 0.883 | 0.924 | 0.938 | 0.919 |
+| MI | 0.934 | 0.914 | 0.962 | 0.938 | 0.896 | 0.886 |
+| STTC | 0.943 | 0.919 | 0.944 | 0.938 | 0.925 | 0.877 |
+| CD | 0.932 | 0.908 | 0.855 | 0.910 | 0.921 | 0.928 |
+| HYP | 0.900 | 0.909 | 0.969 | 0.904 | 0.907 | 0.821 |
+
+The age bands hold 284, 639, 914 and 321 ECGs. Positives in the youngest band are few (7 MI, 10 HYP).
+
+### E. Reproducibility
+
+Data configuration hash `a3a37a209fe729d1e8879566c87d35e106363d80256174c3d19d17d35322094b`. Checkpoint SHA256 `b7489d1bcb0b18a381cd2cbc50327b38d238af75d6f4a4dfe701a5f8bd021f86`. Stage 10 fingerprints are in `xai_atlas/val_summary.json`.
+
+```powershell
+python scripts/prepare_data.py --config configs/data.yaml
+python scripts/05_train.py --data-config configs/data.yaml --train-config configs/train.yaml --run-name ptbxl_raw_v1
+python scripts/06_evaluate.py --run-dir artifacts/runs/ptbxl_raw_v1 --splits val test --device cuda
+python scripts/07_explain.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
+python scripts/08_verify_explanations.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
+python scripts/09_error_analysis.py --run-dir artifacts/runs/ptbxl_raw_v1 --split test --top-k 10
+python scripts/10_attribution_atlas.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml
+```
+
+GPU training is not bit-exact across hardware and library versions, so a rerun can differ in the last digits.
+
+### F. Glossary
+
+| Term | Meaning |
+| --- | --- |
+| Pair | One (ECG, class) combination |
+| True-positive pair | Probability ≥ class threshold and label = 1 |
+| Share (s) | Fraction of an ECG's positive IG in a lead, window or cell |
+| Time fraction (τ) | Fraction of the 10 s occupied by a window |
+| Enrichment (E) | Patient-mean share ÷ patient-mean time fraction |
+| Contrast | Ratio of a class's window share to the NORM share |
+| Faithfulness | Agreement between an attribution and the model's actual sensitivity to perturbation |
