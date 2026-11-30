@@ -405,6 +405,15 @@ def _score_ecgs(eligible, dataset, records, model, device, cfg, seed, pairs_path
     return pd.DataFrame(rows, columns=PAIR_ROW_COLUMNS), max_diff
 
 
+def eligible_pairs(pairs: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Select true positives, then pairs with at least three beats and all finite IG shares."""
+    true_positive = pairs.loc[pairs["is_true_positive"].eq(True)]
+    shares = [f"share_{target}" for target in (*WINDOWS, *LEADS)]
+    finite = np.isfinite(true_positive[shares].to_numpy(dtype=float)).all(axis=1)
+    eligible = true_positive.loc[true_positive["n_beats"].ge(3) & finite]
+    return true_positive, eligible.assign(prob=pd.to_numeric(eligible["prob"], errors="coerce"))
+
+
 def window_occlusion_run(
     run_dir: str | Path, data_cfg: str | Path | DataConfig, explain_cfg: str | Path | ExplainConfig, *,
     split: str | None = None, device: str = "cpu",
@@ -429,11 +438,7 @@ def window_occlusion_run(
     png = paths.faithfulness(split, "window")
     marker.unlink(missing_ok=True)
     png.unlink(missing_ok=True)
-    true_positive = pairs.loc[pairs["is_true_positive"].eq(True)]
-    shares = [f"share_{target}" for target in (*WINDOWS, *LEADS)]
-    finite = np.isfinite(true_positive[shares].to_numpy(dtype=float)).all(axis=1)
-    eligible = true_positive.loc[true_positive["n_beats"].ge(3) & finite]
-    eligible = eligible.assign(prob=pd.to_numeric(eligible["prob"], errors="coerce"))
+    true_positive, eligible = eligible_pairs(pairs)
     rows, max_diff = _score_ecgs(eligible, dataset, records, model, device, cfg, xai.seed,
                                  paths.atlas(split, "pairs"))
     groups = summarize_window_occlusion(rows, seed=xai.seed)

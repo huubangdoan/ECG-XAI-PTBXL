@@ -1,4 +1,4 @@
-"""Run directory and artifact paths shared by stages 05 through 11."""
+"""Run directory and artifact paths shared by stages 05 through 12."""
 
 import re
 from dataclasses import dataclass
@@ -117,8 +117,9 @@ class RunPaths:
         return self.root / "xai_atlas" / f"{_split(split)}_{kind}.{suffixes[kind]}"
 
     def faithfulness(self, split: str, kind: str) -> Path:
-        """Return a stage 11 table, summary or figure path for a split."""
-        suffixes = {"window_pairs": "csv", "window_summary": "json", "window": "png"}
+        """Return a stage 11 or 12 table, summary or figure path for a split."""
+        suffixes = {"window_pairs": "csv", "window_summary": "json", "window": "png",
+                    "sanity_pairs": "csv", "sanity_summary": "json", "sanity": "png"}
         if kind not in suffixes:
             raise ValueError(f"kind: expected one of {tuple(suffixes)}")
         return self.root / "xai_faithfulness" / f"{_split(split)}_{kind}.{suffixes[kind]}"

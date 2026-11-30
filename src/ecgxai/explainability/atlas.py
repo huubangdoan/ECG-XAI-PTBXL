@@ -470,6 +470,7 @@ def atlas_run(
     marker = paths.atlas(split, "summary")
     marker.unlink(missing_ok=True)
     paths.faithfulness(split, "window_summary").unlink(missing_ok=True)
+    paths.faithfulness(split, "sanity_summary").unlink(missing_ok=True)
     for kind in ("atlas", "beat"):
         paths.atlas(split, kind).unlink(missing_ok=True)
     tables = atlas_tables(pairs, ecg_ids, load_x, load_attribution, fs=cfg.sampling_rate, seed=xai.seed)
