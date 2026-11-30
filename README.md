@@ -19,6 +19,7 @@ This project classifies 12-lead ECGs from PTB-XL 1.0.3 into five diagnostic supe
 | 10 | Attribution atlas (lead x R-window) | Code done, not yet run on the full dataset |
 | 11 | Window occlusion (R-window and lead) | Code done, not yet run on the full dataset |
 | 12 | Sanity check (parameter randomization, \|x\|) | Code done, not yet run on the full dataset |
+| 13 | Noise robustness and quality flags | Implemented. Full test-fold GPU run pending |
 | app | Interactive viewer | Planned (PROJECT_PROPOSAL step 7); not implemented yet |
 
 First full run (seed 42, test fold): macro AUROC 0.925, macro AUPRC 0.820, macro F1 0.741. The occlusion test supports the Integrated Gradients attributions (one-sided Wilcoxon p = 6.6e-6, 98 patients). The full report is in [docs/RESULTS.md](docs/RESULTS.md), with a Vietnamese version in [docs/RESULTS.vi.md](docs/RESULTS.vi.md). The app has no code, command, configuration or output.
@@ -39,6 +40,7 @@ flowchart LR
         s07 --> s10["10 attribution atlas"]
         s10 --> s11["11 window occlusion"]
         s10 --> s12["12 sanity check"]
+        s06 --> s13["13 noise robustness"]
     end
     subgraph delivery ["Delivery"]
         s09["09 error analysis"] --> report["Final report"]
@@ -54,6 +56,7 @@ flowchart LR
     s10 --> report
     s11 --> report
     s12 --> report
+    s13 --> report
     s07 -.-> app
     s06 -.-> app
     classDef planned stroke-dasharray: 5 5
@@ -70,7 +73,8 @@ Stage 07 needs only the stage 05 checkpoint. Stage 08 needs the stage 06 thresho
 ├── configs/
 │   ├── data.yaml                  # Data pipeline settings (stages 00-04)
 │   ├── train.yaml                 # Model and training settings (stage 05)
-│   └── explain.yaml               # Attribution, occlusion, atlas and sanity check settings (stages 07, 08, 10, 11 and 12)
+│   ├── explain.yaml               # IG settings and explanation checks
+│   └── robustness.yaml            # Test-fold noise and sampling settings (stage 13)
 ├── data/
 │   ├── raw/                       # Verified PTB-XL source files (local only, ignored by Git)
 │   ├── interim/                   # Local scratch files (ignored by Git)
@@ -88,12 +92,12 @@ Stage 07 needs only the stage 05 checkpoint. Stage 08 needs the stage 06 thresho
 ├── scripts/                       # One command-line script per stage
 ├── src/ecgxai/
 │   ├── config.py                  # Data config schema, LEADS, SUPERCLASSES, SPLITS
-│   ├── artifacts.py               # Run directory and artifact paths (stages 05-12)
+│   ├── artifacts.py               # Run directory and artifact paths (stages 05-13)
 │   ├── io_utils.py                # SHA256, atomic writes and config hashing
 │   ├── data/                      # Stages 00-04 and the PyTorch dataset
 │   ├── models/                    # ResNet1D and the model registry
 │   ├── training/                  # Stage 05 config, trainer and command line
-│   ├── evaluation/                # Stages 06 and 09: metrics, thresholds, error analysis
+│   ├── evaluation/                # Metrics, thresholds, error analysis and noise robustness
 │   ├── explainability/            # Stages 07, 08, 10, 11 and 12: Integrated Gradients, occlusion, atlas and sanity check
 │   ├── visualization/             # ECG attribution heatmaps
 │   └── utils/                     # Random seed helper
@@ -117,7 +121,7 @@ python scripts/prepare_data.py --config configs/data.yaml
 On Linux or macOS, activate the environment with `source .venv/bin/activate`.
 
 - `pip install -e ".[dev]"` installs the data pipeline dependencies plus pytest and ruff. This is enough for stages 00-04.
-- `pip install -e ".[all]"` installs everything: PyTorch, Captum, Matplotlib, the notebook tools and the test tools. Stages 05-12, the DataLoader and the full test suite need it (or at least `.[xai]`).
+- `pip install -e ".[all]"` installs everything: PyTorch, Captum, Matplotlib, the notebook tools and the test tools. Stages 05-13, the DataLoader and the full test suite need it (or at least `.[xai]`).
 - `scripts/prepare_data.py` runs `download,metadata,audit,arrays,verify` in this order. Use `--steps` to run a subset, for example `--steps arrays,verify`.
 - If you already have a PTB-XL 1.0.3 copy, add `--source-dir <dir>`. The directory must hold the PTB-XL 1.0.3 layout: `SHA256SUMS.txt`, the metadata files and `records100/`. The step then copies and verifies the files with no network access.
 
@@ -212,7 +216,7 @@ Rules:
 - `PTBXLDataset` applies a per-lead z-score at load time with the train statistics of the same variant (`norm_stats_<variant>.json`). Validation and test reuse the train statistics.
 - `raw` is the main model input. `filt` exists to measure the effect of filtering (D3). Select the variant with `training.signal_variant` or the `variant` argument.
 
-## Stages 05-12
+## Stages 05-13
 
 Each stage takes `--run-dir`, except stage 05, which creates the run directory. All paths below are relative to `artifacts/runs/<run>/`. `--data-config` defaults to `configs/data.yaml` and `--device` defaults to `cpu` for stages 06-08, 11 and 12. The full contracts are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -319,9 +323,23 @@ python scripts/12_sanity_check.py --run-dir artifacts/runs/<run> --explain-confi
 - Outputs: `xai_faithfulness/<split>_sanity_pairs.csv`, `xai_faithfulness/<split>_sanity.png`, `xai_faithfulness/<split>_sanity_summary.json`.
 - Runtime: about seven IG passes over the eligible pairs for the four-stage ResNet1D. Use a GPU for the full split.
 
+### 13 Noise robustness
+
+```powershell
+python scripts/13_noise_robustness.py --run-dir artifacts/runs/<run> --robustness-config configs/robustness.yaml --explain-config configs/explain.yaml --device cuda
+```
+
+Stage 13 runs a **synthetic stress test** on the test fold. It adds baseline wander, static or burst noise in mV, or drops leads to 0 mV, before applying the training normalization. It uses the raw checkpoint, validation thresholds, stage 06 test predictions and the processed test waveforms, labels, metadata, normalization stats and manifest.
+
+The stage recomputes clean probabilities in float32 and checks them against the published probabilities within 0.001. It measures classification performance, threshold flips and changes in IG for clean true positives. IG uses a zero baseline and the same class logit for each clean and noisy pair. The quality table compares the original recordings by PTB-XL flag. Those differences are descriptive because the groups have different case mixes. Each bootstrap draw samples patients with replacement and gives all ECGs from each patient the same draw count in both arms.
+
+The run's `robustness/` directory contains `test_conditions.csv`, `test_quality.csv`, `test_attribution_pairs.csv`, `test_robustness.png`, `test_examples.png` and `test_summary.json`. Use the tables and figures only when the summary exists. It records the input hashes, valid bootstrap draws and finite IG counts and quartiles.
+
+Use a GPU for the full run. The default design scores 19 conditions and computes IG for up to 200 ECG/class pairs per condition. The summary records elapsed seconds for each condition in `per_condition_seconds`.
+
 ## Configuration reference
 
-Paths in all three files are relative to the repository root.
+Configuration paths are relative to the repository root.
 
 ### configs/data.yaml
 
@@ -415,9 +433,9 @@ python -m pytest -q
 
 - **SHA256 pin.** `download.checksums_sha256` pins `SHA256SUMS.txt`. Every downloaded file must match its SHA256 in that manifest. `.gitattributes` sets `data/** -text` so Git never changes line endings under `data/`.
 - **Seeds.** `training.seed` seeds Python, NumPy, PyTorch and the train shuffle. `xai.seed` seeds the gaussian baseline, the occlusion sampling and control windows, the patient bootstrap in stages 10–12 and the parameter cascade in stage 12.
-- **Config hash.** `manifest.json` stores `config_hash`, a SHA256 of the validated data config. Stage 05 copies it into every checkpoint as `data_config_hash`. Stages 06, 07, 08, 10, 11 and 12 refuse processed data with a different hash.
+- **Config hash.** `manifest.json` stores `config_hash`, a SHA256 of the validated data config. Stage 05 copies it into every checkpoint as `data_config_hash`. Stages 06, 07, 08, 10, 11, 12 and 13 refuse processed data with a different hash.
 - **Versioned processed directory.** A changed data decision gets a new `ptbxl_100hz_vN` directory. Step 03 refuses to rebuild over a changed configuration unless you pass `--force`.
-- **Exclusive run directories.** Stage 05 creates a new run directory and fails if it exists. Stages 06-12 write only into an existing run directory.
+- **Exclusive run directories.** Stage 05 creates a new run directory and fails if it exists. Stages 06-13 write only into an existing run directory.
 - **Provenance.** `thresholds.json`, `attributions/<split>/index.json` and `xai_verification/<split>_summary.json` record the checkpoint SHA256. Later stages reject stale files. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Branching workflow

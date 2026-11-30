@@ -1,4 +1,4 @@
-"""Command-line entry point for stages 07, 08, 10, 11 and 12 of the explainability pipeline."""
+"""Command-line entry point for stages 07, 08 and 10 through 13."""
 
 import argparse
 import logging
@@ -9,6 +9,8 @@ from typing import NoReturn
 
 from ecgxai.artifacts import RunPaths
 from ecgxai.data.prepare import DEFAULT_CONFIG
+from ecgxai.evaluation.robustness import DEFAULT_CONFIG as DEFAULT_ROBUSTNESS_CONFIG
+from ecgxai.evaluation.robustness import robustness_run
 from ecgxai.explainability.atlas import atlas_run
 from ecgxai.explainability.config import DEFAULT_EXPLAIN_CONFIG, TARGET_SPLITS, load_explain_config
 from ecgxai.explainability.explain import explain_run
@@ -28,7 +30,7 @@ class _ArgumentParser(argparse.ArgumentParser):
 
 
 def _parser() -> _ArgumentParser:
-    """Build the explainability subcommands through the stage 12 sanity check."""
+    """Build the explainability subcommands through the stage 13 stress test."""
     parser = _ArgumentParser(description="Explain a run and test its attributions with occlusion.")
     commands = parser.add_subparsers(dest="command", required=True)
     for name, text in (("explain", "stage 07: Integrated Gradients attributions and heatmaps"),
@@ -37,14 +39,18 @@ def _parser() -> _ArgumentParser:
                        ("window-occlusion",
                         "stage 11: occlusion by R-relative window and lead with time-matched controls"),
                        ("sanity-check",
-                        "stage 12: cascading parameter-randomization sanity check and amplitude reference")):
+                        "stage 12: cascading parameter-randomization sanity check and amplitude reference"),
+                       ("noise-robustness", "stage 13: test prediction and IG stability under noise")):
         command = commands.add_parser(name, help=text)
         command.add_argument("--data-config", type=Path, default=DEFAULT_CONFIG)
         command.add_argument("--explain-config", type=Path, default=DEFAULT_EXPLAIN_CONFIG)
         command.add_argument("--run-dir", type=Path, required=True)
-        command.add_argument("--split", choices=TARGET_SPLITS, default=None,
-                             help="defaults to xai.target_split")
-        if name in ("explain", "verify", "window-occlusion", "sanity-check"):
+        if name == "noise-robustness":
+            command.add_argument("--robustness-config", type=Path, default=DEFAULT_ROBUSTNESS_CONFIG)
+        else:
+            command.add_argument("--split", choices=TARGET_SPLITS, default=None,
+                                 help="defaults to xai.target_split")
+        if name != "atlas":
             command.add_argument("--device", choices=("auto", "cpu", "cuda"), default="cpu")
     return parser
 
@@ -85,6 +91,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             marker = paths.faithfulness(args.split or explain_cfg.target_split, "sanity_summary")
             LOGGER.info("Sanity check of %d pairs written to %s",
                         summary["coverage"]["n_eligible_pairs"], marker.parent)
+        elif args.command == "noise-robustness":
+            summary = robustness_run(args.run_dir, args.data_config, explain_cfg, args.robustness_config,
+                                     device=args.device)
+            LOGGER.info("Noise robustness of %d test ECGs written to %s", summary["n_ecgs"],
+                        RunPaths(args.run_dir.resolve()).robustness("test", "summary"))
     except (OSError, ValueError, KeyError, RuntimeError, TypeError) as exc:
         LOGGER.error("%s", exc)
         return 1

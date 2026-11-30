@@ -4,7 +4,7 @@ This document describes the contracts between the pipeline stages. Every name, p
 
 ## Stage contracts
 
-Data stages write to `processed_dir` (`data/processed/ptbxl_100hz_v1/` by default). Stages 05-12 write to one run directory `artifacts/runs/<run>/`. `N` is the number of records in a split. `<split>` is `train`, `val` or `test`.
+Data stages write to `processed_dir` (`data/processed/ptbxl_100hz_v1/` by default). Stages 05-13 write to one run directory `artifacts/runs/<run>/`. `N` is the number of records in a split. `<split>` is `train`, `val` or `test`.
 
 | Stage | Script | Module | Config | Inputs | Outputs (path, shape, dtype) |
 | --- | --- | --- | --- | --- | --- |
@@ -21,12 +21,13 @@ Data stages write to `processed_dir` (`data/processed/ptbxl_100hz_v1/` by defaul
 | 10 attribution atlas | `scripts/10_attribution_atlas.py` | `ecgxai.explainability.atlas` | `xai.seed`, `xai.target_split` | `checkpoints/best.pt`, `thresholds.json`, `predictions/<split>.csv`, `attributions/<split>/index.csv`, `attributions/<split>/index.json`, attribution arrays, processed split and `manifest.json` | `xai_atlas/<split>_pairs.csv`, `xai_atlas/<split>_cells.csv`, `xai_atlas/<split>_beat_profile.csv`, `xai_atlas/<split>_atlas.png`, `xai_atlas/<split>_beat.png`, `xai_atlas/<split>_summary.json` |
 | 11 window occlusion | `scripts/11_window_occlusion.py` | `ecgxai.explainability.window_occlusion` | `xai.seed`, `xai.target_split` | Stage 10 summary and pairs CSV, checkpoint, thresholds, split predictions, attribution index and sidecar, processed split and manifest | `xai_faithfulness/<split>_window_pairs.csv` (24 rows per eligible pair), `xai_faithfulness/<split>_window.png`, `xai_faithfulness/<split>_window_summary.json` |
 | 12 sanity check | `scripts/12_sanity_check.py` | `ecgxai.explainability.sanity` | `xai.target_split`, `xai.seed`, `xai.internal_batch_size` | Stage 10 summary and pairs CSV, checkpoint, thresholds, split predictions, stage 07 attribution arrays, index and sidecar, processed split and manifest | `xai_faithfulness/<split>_sanity_pairs.csv` (one row per eligible pair and reference), `xai_faithfulness/<split>_sanity.png`, `xai_faithfulness/<split>_sanity_summary.json` |
+| 13 noise robustness | `scripts/13_noise_robustness.py` | `ecgxai.evaluation.robustness` | `robustness.*`, IG settings from `explain.yaml` | Raw checkpoint, thresholds, test predictions, test waveforms, labels, metadata, normalization stats and manifest | `robustness/test_conditions.csv`, `test_quality.csv`, `test_attribution_pairs.csv`, `test_robustness.png`, `test_examples.png`, `test_summary.json` in the same directory |
 
 Model input and output: `ecgxai.models` maps z-scored `float32` ECGs `(B, 12, 1000)` to logits `(B, 5)` in `SUPERCLASSES` order. Probabilities are `sigmoid(logits)`.
 
 ## Run directory layout
 
-`ecgxai.artifacts.RunPaths` defines every path inside a run. `create_run()` reserves the run root and creates the directories. `open_run()` opens an existing run for stages 06-12.
+`ecgxai.artifacts.RunPaths` defines every path inside a run. `create_run()` reserves the run root and creates the directories. `open_run()` opens an existing run for stages 06-13.
 
 ```text
 artifacts/runs/<run>/
@@ -60,6 +61,7 @@ artifacts/runs/<run>/
 │   ├── <split>_sanity_pairs.csv   # stage 12
 │   ├── <split>_sanity.png         # stage 12
 │   └── <split>_sanity_summary.json # stage 12
+├── robustness/                    # stage 13 test-fold tables, figures and summary
 └── error_analysis/
     ├── <split>_errors.csv         # stage 09
     ├── <split>_subgroups.csv      # stage 09
@@ -76,7 +78,7 @@ These rules hold for every change. To change one, follow "How to change a contra
 1. **Class order.** `SUPERCLASSES` in `ecgxai.config` is `NORM, MI, STTC, CD, HYP`. Labels, logits, thresholds and reports use this order. `configs/data.yaml` must repeat it, and checkpoints must store it.
 2. **Lead order.** `LEADS` in `ecgxai.config` is `I, II, III, AVR, AVL, AVF, V1, V2, V3, V4, V5, V6`. Arrays, attributions and heatmaps use this order.
 3. **Versioned processed directory.** `processed_dir` names a version, for example `ptbxl_100hz_v1`. A changed data decision never overwrites an existing version. It gets a new `ptbxl_100hz_vN` directory. `--force` rebuilds the current version in place. Use it only to repair a build with unchanged decisions.
-4. **Test split.** The test split is used only for final reporting: stage 06 metrics and stage 09 error analysis. Stages 07, 08, 10, 11 and 12 accept `--split test` for the final report. Never select a threshold, a hyperparameter or a checkpoint on test.
+4. **Test split.** Stages 06, 09 and 13 use the test split for final reporting. Stages 07, 08, 10, 11 and 12 accept `--split test` for the final report. Never select a threshold, a hyperparameter or a checkpoint on test.
 5. **Thresholds.** Stage 06 fits thresholds on val only (`SOURCE_SPLIT` in `ecgxai.evaluation.thresholds`).
 6. **Attribution target.** Integrated Gradients explains the pre-sigmoid class logit (`TARGET` in `ecgxai.explainability.explain` is `logit`), not the probability.
 7. **Run directories.** `create_run()` fails if the run directory exists. A run directory is never reused for a new training run.
@@ -87,7 +89,7 @@ These rules hold for every change. To change one, follow "How to change a contra
 
 - Keys are exactly `THRESHOLDS_KEYS`: `source_split`, `grid`, `checkpoint_sha256`, `thresholds`.
 - `source_split` is `val`. `checkpoint_sha256` is the SHA256 of `checkpoints/best.pt` at stage 06 time.
-- `read_thresholds()` rejects a file with other keys or a different checkpoint SHA256 with the message "rerun stage 06 (evaluate)". Stages 08, 09 and 10 read thresholds through it.
+- `read_thresholds()` rejects a file with other keys or a different checkpoint SHA256 with the message "rerun stage 06 (evaluate)". Stages 08, 09, 10 and 13 read thresholds through it.
 
 ### attributions/<split>/index.json (stage 07)
 
@@ -116,13 +118,14 @@ Each stage publishes its completion marker after its other outputs.
 - **Stage 10** first checks the thresholds, checkpoint, data identity, processed manifest hashes, attribution index and seed, split membership, predictions, labels and patient IDs. A failed input check preserves the old outputs. After those checks pass, it deletes the old summary, the split’s stage 11 and 12 summaries and both old atlas PNGs. It reads each indexed signal and selected attribution and checks their shape, dtype and finiteness. A failure here leaves no summary. Any CSV or PNG left without its split's summary may come from an earlier run and must not be used. Stage 10 writes the pairs, cells and beat profile CSVs, then the atlas and beat PNGs, then `<split>_summary.json` last.
 - **Stage 11** checks the stage 10 marker, input fingerprints, pairs CSV and split membership. Failed prechecks preserve all three old outputs. It then deletes the old stage 11 summary and PNG. It checks beat counts, window time fractions and original class probabilities while scoring the eligible ECGs. It writes the pairs CSV, the PNG and the summary JSON in that order. A failure before the final write leaves no completion marker.
 - **Stage 12** checks the stage 10 marker and hashes, stage 07 IG settings, attribution bytes, eligible ECG windows and probabilities, trained shares and trained enrichment. All input checks preserve the three old outputs on failure. It then deletes the old stage 12 summary and PNG, runs the cascade and writes the pairs CSV, the PNG and the summary last. A later failure leaves no stage 12 summary.
+- **Stage 13** checks the raw checkpoint, manifest hashes, thresholds, test IDs, binary labels, quality flags and recomputed clean probabilities before invalidating its summary. It writes three CSVs and two PNGs, then publishes `robustness/test_summary.json` last.
 - **Step 03** builds a full generation in a staging directory, replaces the outputs and publishes `manifest.json` last.
 - All JSON and CSV files are written by `atomic_write_bytes()`: a temporary file in the same directory, then an atomic replace.
 
 ### Data identity
 
 - `manifest.json` stores `config_hash`, the output of `data_config_hash()` in `ecgxai.io_utils`. Stage 05 copies it into each checkpoint as `data_config_hash`.
-- `check_data_identity()` in `ecgxai.evaluation.predict` compares the two. Stages 06, 07, 08, 10, 11 and 12 call it and stop on a mismatch.
+- `check_data_identity()` in `ecgxai.evaluation.predict` compares the two. Stages 06, 07, 08, 10, 11, 12 and 13 call it and stop on a mismatch.
 - The hash covers the resolved absolute `raw_dir` and `processed_dir`, so it is machine-specific (D7).
 
 ## Module dependencies
@@ -135,7 +138,7 @@ flowchart LR
         prep["prepare_data and 00-04"]
         s05["05_train"]
         s0609["06_evaluate and 09_error_analysis"]
-        xai_scripts["07_explain, 08_verify_explanations, 10_attribution_atlas, 11_window_occlusion and 12_sanity_check"]
+        xai_scripts["07_explain, 08_verify_explanations, 10_attribution_atlas, 11_window_occlusion, 12_sanity_check and 13_noise_robustness"]
     end
     subgraph data ["ecgxai.data"]
         prepare["prepare"]
@@ -149,6 +152,7 @@ flowchart LR
         verify["verify"]
         dataset["dataset"]
         normalize["normalize"]
+        noise["noise"]
         splits["splits"]
     end
     subgraph core ["shared"]
@@ -168,6 +172,7 @@ flowchart LR
         thresholds["thresholds"]
         metrics["metrics"]
         errors["error_analysis"]
+        robustness["robustness"]
     end
     subgraph explainability ["ecgxai.explainability"]
         xcli["cli"]
@@ -195,7 +200,8 @@ flowchart LR
     predict --> dataset & models
     errors --> thresholds & evaluate & artifacts
     xai_scripts --> xcli
-    xcli --> explain & occlusion & atlas & windows & sanity & xconfig
+    xcli --> explain & occlusion & atlas & windows & sanity & robustness & xconfig
+    robustness --> noise & normalize & predict & thresholds & metrics & atlas & sanity & ig
     sanity --> windows & atlas & explain & ig & predict & evaluate & dataset & artifacts
     windows --> atlas & explain & occlusion & evaluate & predict & dataset & artifacts
     atlas --> explain & occlusion & evaluate & thresholds & predict & dataset & artifacts

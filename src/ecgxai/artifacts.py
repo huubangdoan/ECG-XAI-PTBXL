@@ -1,4 +1,4 @@
-"""Run directory and artifact paths shared by stages 05 through 12."""
+"""Run directory and artifact paths shared by stages 05 through 13."""
 
 import re
 from dataclasses import dataclass
@@ -124,11 +124,19 @@ class RunPaths:
             raise ValueError(f"kind: expected one of {tuple(suffixes)}")
         return self.root / "xai_faithfulness" / f"{_split(split)}_{kind}.{suffixes[kind]}"
 
+    def robustness(self, split: str, kind: str) -> Path:
+        """Return a stage 13 table, figure or completion marker."""
+        suffixes = {"conditions": "csv", "quality": "csv", "attribution_pairs": "csv",
+                    "robustness": "png", "examples": "png", "summary": "json"}
+        if kind not in suffixes:
+            raise ValueError(f"kind: expected one of {tuple(suffixes)}")
+        return self.root / "robustness" / f"{_split(split)}_{kind}.{suffixes[kind]}"
+
     def make_dirs(self) -> None:
         """Create the artifact directories for writers in each stage."""
         for directory in (
             "checkpoints", "predictions", "metrics", "figures", "xai_verification", "error_analysis",
-            "xai_atlas", "xai_faithfulness",
+            "xai_atlas", "xai_faithfulness", "robustness",
         ):
             (self.root / directory).mkdir(parents=True, exist_ok=True)
         for split in SPLITS:
