@@ -55,6 +55,7 @@ ipython_config.py
 tempCodeRunnerFile.py
 .ruff_cache/
 .pytest_cache/
+.pytest_tmp_*/
 
 # ------------------------------------------------------------------------------
 # 5. OS Generated Files

@@ -53,7 +53,28 @@ def show_evidence(run, split, cls):
                "share_ratio": "Share / NORM", "zero_excess": "Zero excess",
                "zero_holm": "Zero Holm < 0.05", "interp_excess": "Interp excess",
                "interp_holm": "Interp Holm < 0.05", "stem_enrichment": "Stem enrichment"}
-    st.dataframe(frame[list(columns)].rename(columns=columns), hide_index=True)
+    column_config = {
+        "Window": st.column_config.Column(width="small"),
+        "Status": st.column_config.Column(width=170),
+        "Enrichment [95% CI]": st.column_config.Column(
+            "Enrichment", help="Window enrichment estimate and 95% confidence interval", width=165),
+        "Share / NORM": st.column_config.NumberColumn(
+            "vs NORM", help="Window share divided by the NORM share", width="small", format="%.2f"),
+        "Zero excess": st.column_config.NumberColumn(
+            "Zero Δ", help="Zero fill: mean logit drop above the shifted control",
+            width="small", format="%.2f"),
+        "Zero Holm < 0.05": st.column_config.CheckboxColumn(
+            "Zero p", help="Zero fill: Holm-adjusted p < 0.05", width="small"),
+        "Interp excess": st.column_config.NumberColumn(
+            "Interp Δ", help="Interpolation fill: mean logit drop above the shifted control",
+            width="small", format="%.2f"),
+        "Interp Holm < 0.05": st.column_config.CheckboxColumn(
+            "Interp p", help="Interpolation fill: Holm-adjusted p < 0.05", width="small"),
+        "Stem enrichment": st.column_config.NumberColumn(
+            "Stem", help="Stage 12: enrichment after randomizing all weights down to the stem",
+            width="small", format="%.2f"),
+    }
+    st.dataframe(frame[list(columns)].rename(columns=columns), column_config=column_config, hide_index=True)
     for reason in frame.reason.dropna().unique():
         affected = ", ".join(frame.loc[frame.reason.eq(reason), "window"])
         st.caption(f"{affected} · {reason}")

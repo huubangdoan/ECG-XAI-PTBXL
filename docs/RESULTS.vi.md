@@ -491,7 +491,7 @@ Với RQ3, ở mức nhiễu tĩnh 12 dB, thứ hạng tỷ phần theo ô chuy�
 
 ## 7. Khả năng tái lập
 
-Các bước 00-09 chạy với commit `39b96a809` của nhánh `develop`. Bước 10 chạy với commit `48d122dca` của nhánh `develop`. Bước 11 chạy với commit `6793ad9d6` của nhánh `develop` trên CUDA ở float32 (tắt TF32). Mã băm cấu hình dữ liệu là `a3a37a209fe729d1e8879566c87d35e106363d80256174c3d19d17d35322094b`. SHA256 của checkpoint là `b7489d1bcb0b18a381cd2cbc50327b38d238af75d6f4a4dfe701a5f8bd021f86`.
+Các bước 00-09 chạy với commit `39b96a809` của nhánh `develop`. Bước 10 chạy với commit `48d122dca` của nhánh `develop`. Bước 11 chạy với commit `6793ad9d6` của nhánh `develop` trên CUDA ở float32 (tắt TF32). Bước 12 chạy với commit `d9e44162f` của nhánh `develop` trên CUDA ở float32 (tắt TF32 và autocast). Bước 13 chạy trên CUDA ở float32 (tắt TF32) với mã nguồn của bước này giống hệt mã tại commit `775de529d`. Bản tóm tắt không ghi commit. Chênh lệch tuyệt đối lớn nhất so với xác suất đã công bố trên tập test là 5,2e-4 (dung sai 1e-3). Mã băm cấu hình dữ liệu là `a3a37a209fe729d1e8879566c87d35e106363d80256174c3d19d17d35322094b`. SHA256 của checkpoint là `b7489d1bcb0b18a381cd2cbc50327b38d238af75d6f4a4dfe701a5f8bd021f86`.
 
 Các lệnh dưới đây chạy lại toàn bộ từ thư mục gốc của repo. Nếu dùng GPU, cài PyTorch bản CUDA trước khi cài project.
 
@@ -505,13 +505,14 @@ python scripts/09_error_analysis.py --run-dir artifacts/runs/ptbxl_raw_v1 --spli
 python scripts/10_attribution_atlas.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml
 python scripts/11_window_occlusion.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
 python scripts/12_sanity_check.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
+python scripts/13_noise_robustness.py --run-dir artifacts/runs/ptbxl_raw_v1 --robustness-config configs/robustness.yaml --explain-config configs/explain.yaml --device cuda
 ```
 
 Huấn luyện trên GPU không cho kết quả giống hệt nhau tới từng bit giữa các phần cứng và phiên bản thư viện khác nhau, nên chạy lại có thể lệch nhẹ ở các chữ số cuối.
 
 ## 8. Kết luận
 
-Toàn bộ pipeline đã chạy đầu-cuối trên PTB-XL. Một ResNet1D 3,9 triệu tham số đạt macro AUROC 0,925 trên tập test, tương đương benchmark đã công bố. Thí nghiệm che xác nhận Integrated Gradients làm nổi bật những phần tín hiệu mà model thực sự sử dụng. Heatmap cũng cho thấy attribution có thể rơi vào nhiễu, nên cần đọc cẩn thận. Bản đồ trên tập validation cho thấy QRS chiếm ưu thế, phù hợp với xu hướng IG dùng baseline 0 bám theo biên độ, đồng thời cho thấy khác biệt giữa các lớp về chuyển đạo, cửa sổ và đường cong theo nhịp. Che trên mọi nhịp xác nhận model dựa vào QRS ở mọi lớp và dùng sóng T làm bằng chứng cho NORM, còn ở STTC, mức giảm logit khi che ST hoặc T thấp hơn đối chứng khớp thời gian. Cả mạng hoàn toàn ngẫu nhiên lẫn biên độ đầu vào đều cho hệ số làm giàu QRS cao, còn hệ số làm giàu T ở NORM và tỷ số hệ số làm giàu ST của STTC, CD và HYP so với NORM đều cao hơn khi dùng trọng số đã huấn luyện. Các bước tiếp theo là chạy lặp nhiều seed, ablation với tín hiệu đã lọc và thử nghiệm với nhiễu ghi thực tế.
+Toàn bộ pipeline đã chạy đầu-cuối trên PTB-XL. Một ResNet1D 3,9 triệu tham số đạt macro AUROC 0,925 trên tập test, tương đương benchmark đã công bố. Thí nghiệm che xác nhận Integrated Gradients làm nổi bật những phần tín hiệu mà model thực sự sử dụng. Heatmap cũng cho thấy attribution có thể rơi vào nhiễu, nên cần đọc cẩn thận. Bản đồ trên tập validation cho thấy QRS chiếm ưu thế, phù hợp với xu hướng IG dùng baseline 0 bám theo biên độ, đồng thời cho thấy khác biệt giữa các lớp về chuyển đạo, cửa sổ và đường cong theo nhịp. Che trên mọi nhịp xác nhận model dựa vào QRS ở mọi lớp và dùng sóng T làm bằng chứng cho NORM, còn ở STTC, mức giảm logit khi che ST hoặc T thấp hơn đối chứng khớp thời gian. Cả mạng hoàn toàn ngẫu nhiên lẫn biên độ đầu vào đều cho hệ số làm giàu QRS cao, còn hệ số làm giàu T ở NORM và tỷ số hệ số làm giàu ST của STTC, CD và HYP so với NORM đều cao hơn khi dùng trọng số đã huấn luyện. Từ 24 xuống 12 dB, macro AUROC trên tập test thay đổi tối đa 0,004 với cả ba loại nhiễu cộng, còn với nhiễu tĩnh 0 dB và khi mất 6 chuyển đạo, chênh lệch lần lượt là -0,056 và -0,123. Các bước tiếp theo là chạy lặp nhiều seed, ablation với tín hiệu đã lọc và thử nghiệm với nhiễu ghi thực tế.
 
 ## Tài liệu tham khảo
 

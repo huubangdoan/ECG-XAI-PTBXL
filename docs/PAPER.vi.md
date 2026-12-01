@@ -2,7 +2,7 @@
 
 Bản tiếng Anh: [PAPER.md](PAPER.md).
 
-**Bản thảo nghiên cứu, phiên bản ngày 2026-12-01.** Dự án *Dự đoán suy tim từ ECG bằng mô hình có thể giải thích và tạo báo cáo dựa trên bằng chứng*. Mã nguồn thuộc nhánh `develop`, các commit `39b96a809` (bước 00-09), `48d122dca` (bước 10), `6793ad9d6` (bước 11) và `d9e44162f` (bước 12). Lần chạy `ptbxl_raw_v1` dùng bản lưu trọng số (checkpoint) có mã SHA256 `b7489d1b…1f86`.
+**Bản thảo nghiên cứu, phiên bản ngày 2026-12-01.** Dự án *Dự đoán suy tim từ ECG bằng mô hình có thể giải thích và tạo báo cáo dựa trên bằng chứng*. Mã nguồn thuộc nhánh `develop`, các commit `39b96a809` (bước 00-09), `48d122dca` (bước 10), `6793ad9d6` (bước 11), `d9e44162f` (bước 12) và `775de529d` (bước 13). Lần chạy `ptbxl_raw_v1` dùng bản lưu trọng số (checkpoint) có mã SHA256 `b7489d1b…1f86`.
 
 > **Tình trạng kết quả.** Mục 4.1-4.8 trình bày kết quả thực chạy các bước 05-12 trên toàn bộ PTB-XL. Mọi số liệu trong bài đều là kết quả đã thu được.
 
@@ -667,6 +667,8 @@ Mã băm cấu hình dữ liệu là `a3a37a209fe729d1e8879566c87d35e106363d8025
 
 Bước 12 chạy với commit `d9e44162f` trên nhánh `develop`, dùng CUDA với float32, tắt TF32 và autocast. Phép thử bao phủ cùng 2.267 cặp dương thật. Chênh lệch tuyệt đối lớn nhất so với xác suất đã công bố là 3,6 × 10⁻⁴. Khi so tỷ phần của từng cặp tính từ bản đồ IG đã lưu với tệp CSV các cặp của bước 10, chênh lệch lớn nhất là 0,0.
 
+Bước 13 chạy trên CUDA với float32 (tắt TF32) và dùng mã nguồn của bước này giống hệt mã tại commit `775de529d`. Tệp `robustness/test_summary.json` không ghi commit. Chênh lệch tuyệt đối lớn nhất so với xác suất đã công bố trên tập test là 5,2 × 10⁻⁴, nằm trong dung sai 10⁻³.
+
 ```powershell
 python scripts/prepare_data.py --config configs/data.yaml
 python scripts/05_train.py --data-config configs/data.yaml --train-config configs/train.yaml --run-name ptbxl_raw_v1
@@ -677,6 +679,7 @@ python scripts/09_error_analysis.py --run-dir artifacts/runs/ptbxl_raw_v1 --spli
 python scripts/10_attribution_atlas.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml
 python scripts/11_window_occlusion.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
 python scripts/12_sanity_check.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
+python scripts/13_noise_robustness.py --run-dir artifacts/runs/ptbxl_raw_v1 --robustness-config configs/robustness.yaml --explain-config configs/explain.yaml --device cuda
 ```
 
 Kết quả huấn luyện trên GPU có thể khác ở những chữ số cuối khi chạy lại vì phần cứng và phiên bản thư viện khác nhau không bảo đảm khớp từng bit.

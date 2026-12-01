@@ -481,7 +481,7 @@ For RQ3, static at 12 dB preserved the ranking of lead-by-window shares more clo
 
 ## 7. Reproducibility
 
-Stages 00-09 ran with commit `39b96a809` of branch `develop`. Stage 10 ran with commit `48d122dca` of branch `develop`. Stage 11 ran with commit `6793ad9d6` of branch `develop` on CUDA in float32 (TF32 off). The data configuration hash is `a3a37a209fe729d1e8879566c87d35e106363d80256174c3d19d17d35322094b`. The checkpoint SHA256 is `b7489d1bcb0b18a381cd2cbc50327b38d238af75d6f4a4dfe701a5f8bd021f86`. The commands below reproduce the run from the repository root. For a GPU, install the CUDA build of PyTorch before the project.
+Stages 00-09 ran with commit `39b96a809` of branch `develop`. Stage 10 ran with commit `48d122dca` of branch `develop`. Stage 11 ran with commit `6793ad9d6` of branch `develop` on CUDA in float32 (TF32 off). Stage 12 ran with commit `d9e44162f` of branch `develop` on CUDA in float32 (TF32 and autocast off). Stage 13 ran on CUDA in float32 (TF32 off) with stage 13 code identical to commit `775de529d`; its summary does not record a commit. The maximum absolute difference from the published test probability was 5.2e-4 (tolerance 1e-3). The data configuration hash is `a3a37a209fe729d1e8879566c87d35e106363d80256174c3d19d17d35322094b`. The checkpoint SHA256 is `b7489d1bcb0b18a381cd2cbc50327b38d238af75d6f4a4dfe701a5f8bd021f86`. The commands below reproduce the run from the repository root. For a GPU, install the CUDA build of PyTorch before the project.
 
 ```powershell
 python scripts/prepare_data.py --config configs/data.yaml
@@ -493,13 +493,14 @@ python scripts/09_error_analysis.py --run-dir artifacts/runs/ptbxl_raw_v1 --spli
 python scripts/10_attribution_atlas.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml
 python scripts/11_window_occlusion.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
 python scripts/12_sanity_check.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
+python scripts/13_noise_robustness.py --run-dir artifacts/runs/ptbxl_raw_v1 --robustness-config configs/robustness.yaml --explain-config configs/explain.yaml --device cuda
 ```
 
 GPU training is not bit-exact across hardware and library versions, so a rerun can differ slightly in the last digits.
 
 ## 8. Conclusion
 
-The full pipeline ran end to end on PTB-XL. A 3.9 M-parameter ResNet1D reached a test macro AUROC of 0.925, which is comparable to the published benchmark. Integrated Gradients highlighted inputs that the model demonstrably uses, as the occlusion test confirmed. The heatmaps also show that attribution can fall on artifacts, so they need careful reading. The validation atlas shows QRS dominance consistent with the amplitude bias of zero-baseline IG and class differences across leads, windows and beat profiles. All-beat occlusion confirmed QRS reliance in every class and T-wave evidence for NORM, while the ST and T windows for STTC fell below time-matched controls. Both the fully random network and amplitude alone gave strong QRS enrichment, while NORM T enrichment and the ST enrichment ratios of STTC, CD and HYP to NORM were larger with trained weights. The next steps are repeated seeds, the filtered-signal ablation and tests with recorded noise.
+The full pipeline ran end to end on PTB-XL. A 3.9 M-parameter ResNet1D reached a test macro AUROC of 0.925, which is comparable to the published benchmark. Integrated Gradients highlighted inputs that the model demonstrably uses, as the occlusion test confirmed. The heatmaps also show that attribution can fall on artifacts, so they need careful reading. The validation atlas shows QRS dominance consistent with the amplitude bias of zero-baseline IG and class differences across leads, windows and beat profiles. All-beat occlusion confirmed QRS reliance in every class and T-wave evidence for NORM, while the ST and T windows for STTC fell below time-matched controls. Both the fully random network and amplitude alone gave strong QRS enrichment, while NORM T enrichment and the ST enrichment ratios of STTC, CD and HYP to NORM were larger with trained weights. Across all three additive noise kinds, test macro AUROC changed by at most 0.004 from 24 down to 12 dB, with changes of -0.056 for static at 0 dB and -0.123 for loss of 6 leads. The next steps are repeated seeds, the filtered-signal ablation and tests with recorded noise.
 
 ## References
 

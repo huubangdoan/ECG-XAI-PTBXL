@@ -1,6 +1,6 @@
 # Where Does a 12-Lead ECG Classifier Look? A Patient-Weighted Attribution Atlas and Faithfulness Audit of Integrated Gradients on PTB-XL
 
-**Working paper, version of 2026-12-01.** Project: *Explainable ECG-Based Heart Failure Prediction with Evidence-Grounded Report Generation*. Code: branch `develop`, commits `39b96a809` (stages 00-09), `48d122dca` (stage 10), `6793ad9d6` (stage 11) and `d9e44162f` (stage 12). Run: `ptbxl_raw_v1`, checkpoint SHA256 `b7489d1b…1f86`.
+**Working paper, version of 2026-12-01.** Project: *Explainable ECG-Based Heart Failure Prediction with Evidence-Grounded Report Generation*. Code: branch `develop`, commits `39b96a809` (stages 00-09), `48d122dca` (stage 10), `6793ad9d6` (stage 11), `d9e44162f` (stage 12) and `775de529d` (stage 13). Run: `ptbxl_raw_v1`, checkpoint SHA256 `b7489d1b…1f86`.
 
 Vietnamese version: [PAPER.vi.md](PAPER.vi.md).
 
@@ -667,6 +667,8 @@ Data configuration hash `a3a37a209fe729d1e8879566c87d35e106363d80256174c3d19d17d
 
 Stage 12 ran with commit `d9e44162f` of branch `develop` on CUDA in float32 (TF32 and autocast off) and covered the same 2,267 true-positive pairs. The maximum absolute difference from the published probability was 3.6 × 10⁻⁴. The maximum difference between per-pair shares calculated from the stored IG maps and the stage 10 pairs CSV was 0.0.
 
+Stage 13 ran on CUDA in float32 (TF32 off) with stage 13 code identical to commit `775de529d`; `robustness/test_summary.json` does not record a commit. The maximum absolute difference from the published test probability was 5.2 × 10⁻⁴, within the 10⁻³ tolerance.
+
 ```powershell
 python scripts/prepare_data.py --config configs/data.yaml
 python scripts/05_train.py --data-config configs/data.yaml --train-config configs/train.yaml --run-name ptbxl_raw_v1
@@ -677,6 +679,7 @@ python scripts/09_error_analysis.py --run-dir artifacts/runs/ptbxl_raw_v1 --spli
 python scripts/10_attribution_atlas.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml
 python scripts/11_window_occlusion.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
 python scripts/12_sanity_check.py --run-dir artifacts/runs/ptbxl_raw_v1 --explain-config configs/explain.yaml --device cuda
+python scripts/13_noise_robustness.py --run-dir artifacts/runs/ptbxl_raw_v1 --robustness-config configs/robustness.yaml --explain-config configs/explain.yaml --device cuda
 ```
 
 GPU training is not bit-exact across hardware and library versions, so a rerun can differ in the last digits.

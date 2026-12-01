@@ -19,7 +19,7 @@ This project classifies 12-lead ECGs from PTB-XL 1.0.3 into five diagnostic supe
 | 10 | Attribution atlas (lead x R-window) | Done (full run, validation fold) |
 | 11 | Window occlusion (R-window and lead) | Done (full run, validation fold) |
 | 12 | Sanity check (parameter randomization, \|x\|) | Done (full run, validation fold) |
-| 13 | Noise robustness and quality flags | Implemented. Full test-fold GPU run pending |
+| 13 | Noise robustness and quality flags | Done (full run, test fold) |
 | app | Interactive viewer | Implemented (proposal step 7). Run `streamlit run app/streamlit_app.py`. |
 
 First full run (seed 42, test fold): macro AUROC 0.925, macro AUPRC 0.820, macro F1 0.741. The occlusion test supports the Integrated Gradients attributions (one-sided Wilcoxon p = 6.6e-6, 98 patients). The full report is in [docs/RESULTS.md](docs/RESULTS.md), with a Vietnamese version in [docs/RESULTS.vi.md](docs/RESULTS.vi.md). The [interactive viewer](#interactive-viewer) shows each ECG alongside the window evidence for its class and split.
@@ -486,7 +486,7 @@ Details are in [CONTRIBUTING.md](CONTRIBUTING.md) and decision D6 in [docs/DATA_
 - The occlusion test checks one simple relation between attributions and model output. It does not validate the full heatmap.
 - Labels come from PTB-XL annotations, not from confirmed clinical diagnoses. Decision D1 counts a class as positive even when its SCP likelihood is 0, so some positives are uncertain.
 - Quality annotations are incomplete. An ECG without a QC flag can still contain noise.
-- The reported results come from one training run with seed 42, without repeated seeds or confidence intervals.
+- The reported results come from one training run with seed 42, without repeated seeds. Classification metrics on the clean test fold have no confidence intervals.
 
 ## Citation and license
 
