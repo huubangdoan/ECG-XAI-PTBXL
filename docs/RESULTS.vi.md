@@ -10,6 +10,7 @@ Bản tiếng Anh: [RESULTS.md](RESULTS.md).
 - Hệ số làm giàu của cửa sổ QRS nằm trong khoảng 2,7-4,0 ở mọi lớp. IG với baseline 0 có xu hướng bám theo biên độ tín hiệu, nên ưu tiên phức bộ QRS.
 - HYP nổi bật ở V5, V1 và V6. CD tập trung ở V1, III và aVF, với đường cong theo nhịp rộng nhất. Chỉ NORM có hệ số làm giàu của cửa sổ T lớn hơn 1. Tỷ phần attribution trong cửa sổ ST của STTC, CD và HYP gấp 2,1-2,3 lần NORM.
 - Mạng hoàn toàn ngẫu nhiên vẫn cho hệ số làm giàu QRS 2,99-3,22, còn biên độ đầu vào cho 2,46-2,83. Riêng ở NORM, hệ số làm giàu T cao hơn với trọng số đã huấn luyện (1,20) so với cả hai đối chứng (0,90 và 1,02).
+- Với cả ba loại nhiễu cộng, macro AUROC trên tập test thay đổi tối đa 0,004 từ 24 xuống 12 dB. Với nhiễu tĩnh 0 dB và khi mất 6 chuyển đạo, chênh lệch lần lượt là -0,056 và -0,123.
 
 ## Tóm tắt
 
@@ -23,7 +24,7 @@ PTB-XL là bộ dữ liệu ECG 12 chuyển đạo công khai lớn, có nhãn c
 - **RQ2 (giải thích).** Với mỗi lớp được dự đoán, chuyển đạo và khoảng thời gian nào nhận attribution IG cao?
 - **RQ3 (kiểm chứng).** Khi bị che, vùng có attribution IG cao có làm thay đổi đầu ra của model nhiều hơn vùng đối chứng không?
 
-Tài liệu này báo cáo lần chạy đầu tiên của toàn bộ pipeline (bước 00-12) trên toàn bộ dữ liệu. Ứng dụng tương tác (bước 7 của đề cương) không nằm trong lần chạy này. Xem bài báo đầy đủ tại [PAPER.md](PAPER.md).
+Tài liệu này báo cáo lần chạy đầu tiên của toàn bộ pipeline (bước 00-12) trên toàn bộ dữ liệu. Bước 13 bổ sung phép thử nhiễu trên tập test. Ứng dụng tương tác (bước 7 của đề cương) hiển thị kết quả của lần chạy này. Xem bài báo đầy đủ tại [PAPER.md](PAPER.md).
 
 ## 2. Dữ liệu
 
@@ -140,13 +141,19 @@ Bước 11 xét các cặp dương tính thật trên tập validation có ít n
 
 Bước 12 dùng lại các cặp đủ điều kiện ở bước 11 và so sánh IG đã lưu ở bước 07 (`trained`) với IG tính lại để kiểm tra độ chính xác số học (`trained_recomputed`, float32, tắt TF32 và autocast). Chúng tôi khởi tạo lại lần lượt head, các stage từ 4 đến 1 rồi đến stem, với seed 42001-42006 theo thứ tự và đặt lại cả thống kê của BatchNorm ở mỗi mức. Mỗi mức giữ lại các thay đổi trước đó, nên ở stem toàn bộ trọng số đã được khởi tạo lại, còn đối chứng `amplitude` chỉ dùng giá trị tuyệt đối của đầu vào đã chuẩn hóa z-score ($|x|$). Với baseline 0, 50 bước tích phân, seed 42 và batch nội bộ 64 như ở bước 07, chúng tôi so sánh từng bản đồ với IG đã lưu bằng tương quan hạng Spearman theo giá trị tuyệt đối, theo giá trị có dấu và theo tổng attribution dương trong từng ô chuyển đạo × cửa sổ. Với mỗi đối chứng, chúng tôi tính hệ số làm giàu theo bệnh nhân như ở bước 10 và lấy mẫu lại theo bệnh nhân 1.000 lần.
 
+### 3.12 Độ bền với nhiễu
+
+Trên tập test, chúng tôi thêm trôi đường nền, nhiễu tĩnh Gauss hoặc nhiễu Gauss từng đợt theo đơn vị mV ở 24, 18, 12, 6 và 0 dB trước khi chuẩn hóa bằng thống kê tập huấn luyện. SNR là tỷ số giữa trung bình phương sai tín hiệu của các chuyển đạo và công suất nhiễu, biểu diễn bằng decibel. Với nhiễu từng đợt, công suất nhiễu chỉ tính trong đợt. Chúng tôi đặt 1, 3 hoặc 6 chuyển đạo ngẫu nhiên về 0 mV, giữ nguyên các chuyển đạo dẫn xuất còn lại. Mỗi ECG dùng cùng chuỗi ngẫu nhiên giữa các mức của từng loại nhiễu. Chúng tôi bỏ qua nhiễu điện lưới vì 50 Hz là tần số Nyquist khi lấy mẫu ở 100 Hz. Các phép thử tổng hợp này không mô phỏng nhiễu ghi ECG thực tế hay các nhãn nhiễu do người chú giải PTB-XL gán.
+
+Chúng tôi dùng 1.000 lần bootstrap ghép cặp theo bệnh nhân để tính khoảng tin cậy 95% theo phân vị cho các chỉ số dự đoán, gồm thay đổi macro AUROC và F1, tỷ lệ đổi quyết định ở ngưỡng cố định của bước 06 và thay đổi tuyệt đối trung bình của xác suất. Với IG, mọi điều kiện dùng cùng 40 cặp dương thật trên tín hiệu sạch cho mỗi lớp (baseline 0, 50 bước, lô nội bộ 64, seed 42). Chúng tôi so sánh thứ hạng theo mẫu và theo ô, thay đổi tỷ phần QRS/ST và hệ số làm giàu trong đợt nhiễu. Chúng tôi cũng so sánh macro AUROC trên tín hiệu sạch theo nhãn nhiễu của người chú giải.
+
 ## 4. Kết quả
 
 ### 4.1 Huấn luyện
 
 Huấn luyện dừng sau 22 epoch. Macro AUROC tốt nhất trên validation là 0,930 ở epoch 12, và epoch đó được giữ làm checkpoint. Learning rate giảm một nửa sau epoch 16 và sau epoch 20.
 
-Sau epoch 12, model bị overfit: train loss giảm từ 0,223 xuống 0,073, còn validation loss tăng từ 0,276 lên 0,478. Cơ chế dừng sớm đã giữ lại trọng số của epoch 12. Trên RTX 3090, mỗi epoch mất trung bình 3,3 giây, toàn bộ quá trình huấn luyện mất 72 giây. Lịch sử đầy đủ nằm ở phụ lục.
+Sau epoch 12, model bị overfit: train loss giảm từ 0,223 xuống 0,073, còn validation loss tăng từ 0,276 lên 0,478. Cơ chế dừng sớm đã giữ lại trọng số của epoch 12. Trên RTX 3090, mỗi epoch mất trung bình 3,3 giây, toàn bộ quá trình huấn luyện mất 72 giây. Phụ lục trình bày toàn bộ lịch sử huấn luyện (Bảng 20).
 
 ### 4.2 Hiệu năng phân loại
 
@@ -404,6 +411,57 @@ Hệ số làm giàu QRS không tăng hay giảm đều qua các mức. Khoảng
 
 Một số khác biệt ở ST và T rõ hơn với trọng số đã huấn luyện. Ở NORM, hệ số làm giàu T là 1,20 [1,18 đến 1,22] với trọng số đã huấn luyện, 0,90 ở stem và 1,02 khi chỉ dùng biên độ. Thí nghiệm che ở bước 11 cũng xác nhận model dùng sóng T làm bằng chứng cho NORM. Ở MI và CD, hệ số T lần lượt là 0,48 và 0,49 với trọng số đã huấn luyện, so với 0,74 và 0,82 ở stem. Ở NORM, hệ số ST là 0,42 với trọng số đã huấn luyện, 0,58 ở stem và 0,70 khi chỉ dùng biên độ. Khi lấy hệ số làm giàu ST trung bình của từng lớp STTC, CD và HYP chia cho giá trị của NORM, tỷ số là 1,90-2,21 với trọng số đã huấn luyện, 1,29-1,34 ở stem và 1,21-1,24 khi chỉ dùng biên độ.
 
+### 4.10 Độ bền với nhiễu
+
+Trên tập test sạch, macro AUROC đạt 0,925 và macro F1 đạt 0,741, khớp với kết quả đã báo cáo. Xác suất tính lại lệch tối đa 0,000521 so với bước 05, trong dung sai 0,001. Từ 24 xuống 12 dB, mức thay đổi tuyệt đối của macro AUROC không vượt quá 0,004 với cả ba loại nhiễu cộng. Ở 0 dB, chênh lệch so với tín hiệu sạch là -0,056 với nhiễu tĩnh, -0,014 với trôi đường nền và -0,003 với nhiễu từng đợt (Bảng 18). Mức 0 dB của nhiễu từng đợt tính trong đợt. Các đợt chiếm trung bình 0,170 tổng số mẫu và SNR trung bình trên toàn bản ghi là 7,8 dB.
+
+Khi mất 1, 3 và 6 chuyển đạo, macro AUROC thay đổi lần lượt -0,007, -0,039 và -0,123. Với 6 chuyển đạo bị mất, macro F1 giảm nhiều hơn (-0,258). F1 tính trên quyết định ở ngưỡng cố định của bước 06, còn AUROC đo khả năng xếp hạng. Tỷ lệ quyết định ECG–lớp thay đổi so với tín hiệu sạch tăng theo mức nhiễu, đạt 0,156 với nhiễu tĩnh 0 dB và 0,229 khi mất 6 chuyển đạo.
+
+*Bảng 18. Hiệu năng trên tập test. Δ là giá trị sau gây nhiễu trừ giá trị sạch. Trong ngoặc vuông là khoảng tin cậy 95% từ bootstrap ghép cặp theo bệnh nhân.*
+
+| Điều kiện | Macro AUROC [KTC] | Δ macro AUROC [KTC] | Macro F1 | Δ macro F1 [KTC] | Tỷ lệ đổi quyết định |
+| --- | --- | --- | --- | --- | --- |
+| Sạch | 0,925 [0,918 đến 0,932] | 0,000 [0,000 đến 0,000] | 0,741 | 0,000 [0,000 đến 0,000] | 0,000 |
+| Trôi đường nền 12 dB | 0,925 [0,917 đến 0,931] | -0,001 [-0,001 đến 0,000] | 0,740 | 0,000 [-0,005 đến 0,004] | 0,011 |
+| Trôi đường nền 6 dB | 0,922 [0,914 đến 0,929] | -0,004 [-0,005 đến -0,002] | 0,730 | -0,011 [-0,018 đến -0,004] | 0,031 |
+| Trôi đường nền 0 dB | 0,911 [0,903 đến 0,919] | -0,014 [-0,017 đến -0,011] | 0,708 | -0,032 [-0,042 đến -0,023] | 0,062 |
+| Nhiễu tĩnh 12 dB | 0,922 [0,914 đến 0,929] | -0,004 [-0,005 đến -0,002] | 0,734 | -0,007 [-0,013 đến -0,001] | 0,026 |
+| Nhiễu tĩnh 6 dB | 0,911 [0,902 đến 0,918] | -0,015 [-0,018 đến -0,011] | 0,701 | -0,040 [-0,050 đến -0,029] | 0,069 |
+| Nhiễu tĩnh 0 dB | 0,870 [0,859 đến 0,880] | -0,056 [-0,064 đến -0,048] | 0,608 | -0,133 [-0,150 đến -0,117] | 0,156 |
+| Nhiễu từng đợt 12 dB | 0,925 [0,917 đến 0,931] | -0,001 [-0,001 đến 0,000] | 0,739 | -0,001 [-0,005 đến 0,002] | 0,008 |
+| Nhiễu từng đợt 6 dB | 0,924 [0,916 đến 0,930] | -0,002 [-0,002 đến -0,001] | 0,736 | -0,005 [-0,008 đến 0,000] | 0,013 |
+| Nhiễu từng đợt 0 dB | 0,922 [0,914 đến 0,929] | -0,003 [-0,004 đến -0,002] | 0,736 | -0,005 [-0,011 đến 0,001] | 0,022 |
+| Mất 1 chuyển đạo | 0,919 [0,911 đến 0,926] | -0,007 [-0,010 đến -0,004] | 0,725 | -0,016 [-0,025 đến -0,006] | 0,039 |
+| Mất 3 chuyển đạo | 0,886 [0,877 đến 0,895] | -0,039 [-0,045 đến -0,033] | 0,659 | -0,081 [-0,097 đến -0,064] | 0,100 |
+| Mất 6 chuyển đạo | 0,802 [0,790 đến 0,814] | -0,123 [-0,134 đến -0,112] | 0,483 | -0,258 [-0,278 đến -0,237] | 0,229 |
+
+Trên 200 cặp ECG–lớp dương thật khi tín hiệu sạch (40 cặp mỗi lớp), thứ hạng độ lớn IG theo mẫu thay đổi ngay cả khi hiệu năng phân loại thay đổi ít (Bảng 19). Với nhiễu tĩnh 12 dB, macro AUROC thay đổi -0,004. Trung vị tương quan Spearman giữa bản đồ sạch và bản đồ nhiễu dao động từ 0,48 đến 0,56 giữa các lớp khi xét độ lớn IG theo mẫu (rho_abs), và từ 0,95 đến 0,97 khi xét tỷ phần IG dương theo ô chuyển đạo × cửa sổ tính từ đỉnh R (rho_cell). Ở 0 dB với nhiễu tĩnh, các khoảng tương ứng là 0,17 đến 0,24 và 0,70 đến 0,80. Thay đổi trung vị của tỷ phần IG dương trong cửa sổ QRS là -0,20 đến -0,10. Khi mất 6 chuyển đạo, trung vị rho_cell chỉ còn 0,28 đến 0,38.
+
+Với nhiễu từng đợt ở 0 dB, IG dương tập trung vào các mẫu trong đợt. Hệ số làm giàu là tỷ phần IG dương trong đợt chia cho tỷ phần mẫu thuộc đợt. Dùng cùng mặt nạ, trung vị theo lớp là 1,33 đến 1,57 trên bản đồ nhiễu và 0,95 đến 1,02 trên bản đồ sạch. Hình 9 cho thấy hiệu năng và độ ổn định IG ở từng mức nhiễu.
+
+*Bảng 19. Độ ổn định của IG trên tập test. Mỗi ô cho biết khoảng từ trung vị thấp nhất đến trung vị cao nhất giữa các lớp (40 cặp mỗi lớp). Δ tỷ phần QRS được tính bằng tỷ phần sau gây nhiễu trừ tỷ phần sạch.*
+
+| Điều kiện | rho_abs | rho_cell | Δ tỷ phần QRS | Làm giàu trong đợt (sạch) | Làm giàu trong đợt (nhiễu) |
+| --- | --- | --- | --- | --- | --- |
+| Trôi đường nền 12 dB | 0,65 đến 0,72 | 0,94 đến 0,97 | -0,03 đến -0,02 | — | — |
+| Trôi đường nền 6 dB | 0,46 đến 0,55 | 0,83 đến 0,91 | -0,08 đến -0,06 | — | — |
+| Trôi đường nền 0 dB | 0,30 đến 0,41 | 0,68 đến 0,82 | -0,16 đến -0,10 | — | — |
+| Nhiễu tĩnh 12 dB | 0,48 đến 0,56 | 0,95 đến 0,97 | -0,04 đến -0,03 | — | — |
+| Nhiễu tĩnh 6 dB | 0,31 đến 0,39 | 0,84 đến 0,91 | -0,10 đến -0,08 | — | — |
+| Nhiễu tĩnh 0 dB | 0,17 đến 0,24 | 0,70 đến 0,80 | -0,20 đến -0,10 | — | — |
+| Nhiễu từng đợt 12 dB | 0,89 đến 0,91 | 0,99 đến 1,00 | -0,01 đến 0,00 | 0,95 đến 1,02 | 1,02 đến 1,15 |
+| Nhiễu từng đợt 6 dB | 0,85 đến 0,88 | 0,98 đến 0,99 | -0,02 đến -0,01 | 0,95 đến 1,02 | 1,14 đến 1,31 |
+| Nhiễu từng đợt 0 dB | 0,80 đến 0,84 | 0,95 đến 0,97 | -0,04 đến -0,03 | 0,95 đến 1,02 | 1,33 đến 1,57 |
+| Mất 1 chuyển đạo | 0,71 đến 0,75 | 0,83 đến 0,85 | 0,00 đến 0,01 | — | — |
+| Mất 3 chuyển đạo | 0,47 đến 0,49 | 0,53 đến 0,59 | -0,03 đến 0,02 | — | — |
+| Mất 6 chuyển đạo | 0,23 đến 0,29 | 0,28 đến 0,38 | -0,04 đến 0,03 | — | — |
+
+![Hình 9. Hiệu năng và độ ổn định IG theo điều kiện nhiễu](figures/results/test_robustness.png)
+
+*Hình 9. Trên tập test, các ô lần lượt biểu diễn macro AUROC theo SNR cho ba loại nhiễu cộng, macro AUROC theo số chuyển đạo bị mất, tỷ lệ đổi quyết định theo điều kiện và trung vị tương quan Spearman của độ lớn IG theo lớp và điều kiện.*
+
+Trên ECG không thêm nhiễu, macro AUROC là 0,921 ở 513 ECG có ít nhất một nhãn nhiễu do người chú giải PTB-XL gán và 0,927 ở 1.645 ECG không có nhãn nhiễu. Chênh lệch là -0,006 [-0,025 đến 0,011]. So với nhóm không có nhãn nhiễu, chênh lệch là -0,001 [-0,022 đến 0,021] với nhãn trôi đường nền, -0,008 [-0,034 đến 0,013] với nhãn nhiễu tĩnh và -0,025 [-0,105 đến 0,031] với nhãn nhiễu từng đợt. Mọi khoảng tin cậy của chênh lệch đều chứa 0. Chỉ 2 ECG có nhãn `electrodes_problems` nên nhóm này không được đánh giá. Các nhãn của người chú giải khác với cờ QC của bước 02. Một ECG có thể mang nhiều nhãn nên các nhóm theo từng nhãn chồng lấp nhau, nhưng mỗi nhóm đều được so với cùng nhóm ECG không có nhãn. Thành phần ca bệnh giữa các nhóm khác nhau nên so sánh này chỉ mang tính mô tả.
+
 ## 5. Thảo luận
 
 **RQ1.** ResNet1D phân loại năm superclass với macro AUROC 0,925 và macro AUPRC 0,820 trên tập test, nằm trong khoảng của benchmark PTB-XL. NORM là lớp dễ nhất. HYP là lớp khó nhất: ít ca dương nhất (262 ca trong test), AUPRC thấp nhất (0,669) và ngưỡng chọn trên validation thấp nhất (0,20). Phân tích lỗi cho thấy model nghiêng về dự đoán NORM và STTC (FP nhiều hơn FN), và hay bỏ sót CD (FN nhiều hơn FP).
@@ -414,6 +472,8 @@ Một số khác biệt ở ST và T rõ hơn với trọng số đã huấn luy
 
 Hệ số làm giàu QRS gần 3 cũng xuất hiện với mạng hoàn toàn ngẫu nhiên, nên riêng giá trị này chưa cho biết model đã học được gì. Hệ số làm giàu T ở NORM và tỷ số hệ số làm giàu ST của STTC, CD và HYP so với NORM đều cao hơn với trọng số đã huấn luyện so với cả hai đối chứng. Vì QRS vẫn có hệ số cao khi không dùng trọng số đã huấn luyện, báo cáo chỉ nên dùng một vùng làm bằng chứng cho dự đoán khi có khác biệt so với nhóm đối chiếu và thí nghiệm che xác nhận vai trò của vùng đó.
 
+Với RQ3, ở mức nhiễu tĩnh 12 dB, thứ hạng tỷ phần theo ô chuyển đạo × cửa sổ ổn định hơn thứ hạng theo từng mẫu. Ở 0 dB, IG dương tập trung vào các mẫu nằm trong đợt nhiễu. Vì vậy, báo cáo nên viện dẫn bằng chứng đã được tổng hợp theo cửa sổ và xác nhận bằng phép che. Vị trí đỉnh trên một bản đồ nhiệt có thể thay đổi khi có nhiễu.
+
 **Overfit.** Validation loss bắt đầu tăng sau epoch 12, trong khi validation AUROC gần như đi ngang. Dừng sớm và cách chọn checkpoint đã xử lý được việc này, nhưng các lần chạy sau có thể thử regularization mạnh hơn hoặc tăng cường dữ liệu (data augmentation).
 
 ## 6. Hạn chế
@@ -423,10 +483,10 @@ Hệ số làm giàu QRS gần 3 cũng xuất hiện với mạng hoàn toàn ng
 - **Giải thích.** Bản đồ chỉ dùng IG dương và một baseline 0. Các cửa sổ cố định tính từ đỉnh R chỉ xấp xỉ các pha của nhịp tim và không xác định ranh giới từng sóng. Thí nghiệm che cục bộ đo độ nhạy của model trên các cửa sổ đã lấy mẫu. Ý nghĩa lâm sàng của heatmap chưa được kiểm chứng.
 - **Nhóm người.** Nhiều ô trong bảng theo nhóm có ít ca dương. Nhóm có cờ QC chỉ có 71 ECG, và ECG không có cờ QC vẫn có thể bị nhiễu.
 - **Tập dùng để lập bản đồ.** Bản đồ dùng tập validation, cũng là tập dùng để chọn checkpoint và ngưỡng.
-- **Phạm vi.** Lần chạy này chỉ dùng tín hiệu chưa lọc ở 100 Hz và một kiến trúc. Biến thể đã lọc và ứng dụng tương tác là việc của các bước sau.
+- **Phạm vi.** Lần chạy này chỉ dùng tín hiệu chưa lọc ở 100 Hz và một kiến trúc. Biến thể đã lọc vẫn cần được đánh giá. Trình xem Streamlit hiển thị ECG, dự đoán, bản đồ nhiệt IG tùy chọn và bằng chứng hiện có của nhóm theo cửa sổ.
 - **Che theo cửa sổ.** Mặt nạ đối chứng sau khi dịch vòng có thể trùng với sóng khác, kể cả QRS. Chênh lệch âm nghĩa là logit giảm ít hơn so với mức giảm trung bình khi đặt cùng mặt nạ ở vị trí khác. Tín hiệu sau khi che nằm ngoài phân phối. Hai cách điền cho cùng tập cửa sổ có chênh lệch dương trong từng lớp và đều xếp QRS đầu tiên theo chênh lệch trên mỗi đơn vị thời gian ở mọi lớp. Sự nhất quán này làm giảm bớt lo ngại về cách điền. Mức giảm logit chưa được hiệu chuẩn để so sánh giữa các lớp.
 - **Ngẫu nhiên hóa tham số.** Chúng tôi chỉ chạy một chuỗi ngẫu nhiên hóa tích lũy với một seed gốc, chưa thử khởi tạo lại từng lớp mạng độc lập hay lặp lại cả chuỗi với seed khác. Các khoảng tin cậy chỉ mô tả từng đối chứng riêng lẻ.
-- **Thí nghiệm đang chờ.** Chỉ còn phép thử độ bền với nhiễu.
+- **Độ bền với nhiễu.** Chúng tôi thử nhiễu tổng hợp với một seed cho mỗi mức. Nhiễu điện lưới và bản ghi nhiễu cơ hoặc nhiễu do điện cực chuyển động nằm ngoài phạm vi phép thử. Độ ổn định của IG được đánh giá trên 40 cặp dương thật khi tín hiệu sạch cho mỗi lớp. So sánh theo nhãn nhiễu của người chú giải PTB-XL chỉ mang tính mô tả.
 - **Mục đích sử dụng.** Đây là code nghiên cứu. Không dùng cho quyết định lâm sàng.
 
 ## 7. Khả năng tái lập
@@ -451,7 +511,7 @@ Huấn luyện trên GPU không cho kết quả giống hệt nhau tới từng 
 
 ## 8. Kết luận
 
-Toàn bộ pipeline đã chạy đầu-cuối trên PTB-XL. Một ResNet1D 3,9 triệu tham số đạt macro AUROC 0,925 trên tập test, tương đương benchmark đã công bố. Thí nghiệm che xác nhận Integrated Gradients làm nổi bật những phần tín hiệu mà model thực sự sử dụng. Heatmap cũng cho thấy attribution có thể rơi vào nhiễu, nên cần đọc cẩn thận. Bản đồ trên tập validation cho thấy QRS chiếm ưu thế, phù hợp với xu hướng IG dùng baseline 0 bám theo biên độ, đồng thời cho thấy khác biệt giữa các lớp về chuyển đạo, cửa sổ và đường cong theo nhịp. Che trên mọi nhịp xác nhận model dựa vào QRS ở mọi lớp và dùng sóng T làm bằng chứng cho NORM, còn ở STTC, mức giảm logit khi che ST hoặc T thấp hơn đối chứng khớp thời gian. Cả mạng hoàn toàn ngẫu nhiên lẫn biên độ đầu vào đều cho hệ số làm giàu QRS cao, còn hệ số làm giàu T ở NORM và tỷ số hệ số làm giàu ST của STTC, CD và HYP so với NORM đều cao hơn khi dùng trọng số đã huấn luyện. Các bước tiếp theo là ứng dụng xem kết quả tương tác, chạy lặp nhiều seed, ablation với tín hiệu đã lọc, và kiểm tra độ bền với nhiễu.
+Toàn bộ pipeline đã chạy đầu-cuối trên PTB-XL. Một ResNet1D 3,9 triệu tham số đạt macro AUROC 0,925 trên tập test, tương đương benchmark đã công bố. Thí nghiệm che xác nhận Integrated Gradients làm nổi bật những phần tín hiệu mà model thực sự sử dụng. Heatmap cũng cho thấy attribution có thể rơi vào nhiễu, nên cần đọc cẩn thận. Bản đồ trên tập validation cho thấy QRS chiếm ưu thế, phù hợp với xu hướng IG dùng baseline 0 bám theo biên độ, đồng thời cho thấy khác biệt giữa các lớp về chuyển đạo, cửa sổ và đường cong theo nhịp. Che trên mọi nhịp xác nhận model dựa vào QRS ở mọi lớp và dùng sóng T làm bằng chứng cho NORM, còn ở STTC, mức giảm logit khi che ST hoặc T thấp hơn đối chứng khớp thời gian. Cả mạng hoàn toàn ngẫu nhiên lẫn biên độ đầu vào đều cho hệ số làm giàu QRS cao, còn hệ số làm giàu T ở NORM và tỷ số hệ số làm giàu ST của STTC, CD và HYP so với NORM đều cao hơn khi dùng trọng số đã huấn luyện. Các bước tiếp theo là chạy lặp nhiều seed, ablation với tín hiệu đã lọc và thử nghiệm với nhiễu ghi thực tế.
 
 ## Tài liệu tham khảo
 
@@ -469,7 +529,7 @@ Toàn bộ pipeline đã chạy đầu-cuối trên PTB-XL. Một ResNet1D 3,9 t
 
 ## Phụ lục: lịch sử huấn luyện
 
-*Bảng 18. Lịch sử huấn luyện theo epoch.*
+*Bảng 20. Lịch sử huấn luyện theo epoch.*
 
 | Epoch | Train loss | Val loss | Val macro AUROC | Val macro AUPRC | Learning rate |
 | --- | --- | --- | --- | --- | --- |

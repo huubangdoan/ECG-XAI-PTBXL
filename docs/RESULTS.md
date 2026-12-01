@@ -10,6 +10,7 @@ Vietnamese version: [RESULTS.vi.md](RESULTS.vi.md).
 - QRS enrichment was 2.7-4.0 in every class. Zero-baseline IG tends to follow signal amplitude, which favors the QRS complex.
 - HYP emphasized V5, V1 and V6. CD emphasized V1, III and aVF and had the widest beat profile. Only NORM had T-window enrichment above 1. The ST-window share for STTC, CD and HYP was 2.1-2.3 times the NORM share.
 - Even the fully random network gave QRS enrichment of 2.99-3.22, and input amplitude alone gave 2.46-2.83. For NORM, T enrichment was higher with trained weights (1.20) than in either control (0.90 and 1.02).
+- With all three additive noise kinds, test macro AUROC changed by at most 0.004 from 24 down to 12 dB. Static at 0 dB and loss of 6 leads changed it by -0.056 and -0.123, respectively.
 
 ## Abstract
 
@@ -23,7 +24,7 @@ PTB-XL is a large public 12-lead ECG dataset with expert annotations and a recom
 - **RQ2 (explanation).** Which leads and time regions receive high IG attribution for each predicted class?
 - **RQ3 (verification).** Do regions with high IG attribution change the model output more than control regions when they are masked?
 
-This document reports the first run of the full pipeline (stages 00-12) on the complete dataset. The interactive application (proposal step 7) is not part of this run. See [PAPER.md](PAPER.md) for the full paper.
+This document reports the first run of the full pipeline (stages 00-12) on the complete dataset. Stage 13 adds the test-fold noise stress test. The interactive application (proposal step 7) displays results from the run. See [PAPER.md](PAPER.md) for the full paper.
 
 ## 2. Data
 
@@ -132,11 +133,17 @@ Stage 11 included true-positive validation pairs with at least 3 detected beats 
 
 Stage 12 used the eligible pairs from stage 11 and compared stored stage 07 IG (`trained`) with a precision control (`trained_recomputed`, float32 with TF32 and autocast off). We reset the head, residual stages 4 to 1 and finally the stem, using seeds 42001-42006 in order and resetting BatchNorm running statistics at each level. Earlier resets stayed in effect, so the stem was fully random, while the `amplitude` reference used only the absolute z-scored input ($|x|$). With the stage 07 IG settings (zero baseline, 50 steps, seed 42, internal batch size 64), we compared each map with stored IG by Spearman rank correlation for sample magnitudes, signed samples and positive mass in lead-by-window cells. For each reference we computed patient-weighted window enrichment as in stage 10, with 1,000 patient-bootstrap resamples.
 
+### 3.12 Noise robustness
+
+On the test fold we added baseline wander, Gaussian static or Gaussian bursts in mV at 24, 18, 12, 6 and 0 dB before applying training normalization. SNR is the ratio of mean per-lead signal variance to noise power, expressed in decibels. For bursts we measured noise power inside the bursts. Dropout flattened 1, 3 or 6 random leads to 0 mV without recomputing derived leads. Each ECG reused its random stream across levels within a noise kind. We omitted powerline interference because 50 Hz is Nyquist at 100 Hz. These synthetic stress tests do not model recording noise or PTB-XL annotator labels.
+
+We used 1,000 paired patient bootstrap draws for 95% percentile intervals on prediction metrics, including changes in macro AUROC and F1, flip rate at fixed stage 06 thresholds and mean absolute probability change. For IG we reused 40 clean true-positive pairs per class across conditions (zero baseline, 50 steps, internal batch size 64, seed 42). We compared sample and cell ranks, changes in QRS/ST shares and burst enrichment. We also compared clean macro AUROC by annotator label.
+
 ## 4. Results
 
 ### 4.1 Training
 
-Training stopped after 22 epochs. The best validation macro AUROC was 0.930 at epoch 12, and that epoch became the checkpoint. The learning rate was halved after epochs 16 and 20. After epoch 12 the model overfit: the train loss fell from 0.223 to 0.073, while the validation loss rose from 0.276 to 0.478. Early stopping kept the epoch 12 weights. On the RTX 3090 one epoch took 3.3 s on average, and the whole training took 72 s. The full history is in the appendix.
+Training stopped after 22 epochs. The best validation macro AUROC was 0.930 at epoch 12, and that epoch became the checkpoint. The learning rate was halved after epochs 16 and 20. After epoch 12 the model overfit: the train loss fell from 0.223 to 0.073, while the validation loss rose from 0.276 to 0.478. Early stopping kept the epoch 12 weights. On the RTX 3090 one epoch took 3.3 s on average, and the whole training took 72 s. The appendix gives the full training history (Table 20).
 
 ### 4.2 Classification performance
 
@@ -394,6 +401,57 @@ QRS enrichment did not change monotonically. Across classes it ranged from 1.75 
 
 Selected ST and T contrasts were larger with trained weights. For NORM, T enrichment was 1.20 [1.18, 1.22] with trained weights, 0.90 at the stem and 1.02 with amplitude alone. Stage 11 also confirmed T-wave evidence for NORM. T enrichment for MI and CD was 0.48 and 0.49 with trained weights, compared with 0.74 and 0.82 at the stem. NORM ST enrichment was 0.42 with trained weights, 0.58 at the stem and 0.70 with amplitude alone. For STTC, CD and HYP, the ST enrichment ratio to NORM (ratio of enrichment means) was 1.90-2.21 with trained weights, 1.29-1.34 at the stem and 1.21-1.24 with amplitude alone.
 
+### 4.10 Noise robustness
+
+On the clean test fold, macro AUROC was 0.925 and macro F1 was 0.741, matching the reported scores. Recomputed probabilities differed from stage 05 by at most 0.000521, within the 0.001 tolerance. From 24 down to 12 dB, the absolute change in macro AUROC was at most 0.004 for all three additive noise kinds. At 0 dB, macro AUROC changed by -0.056 with static, -0.014 with baseline wander and -0.003 with bursts (Table 18). The 0 dB burst level applies inside the bursts. They occupied a mean fraction of 0.170 of samples, giving a mean whole-record SNR of 7.8 dB.
+
+Dropping 1, 3 and 6 leads changed macro AUROC by -0.007, -0.039 and -0.123, respectively. With 6 leads dropped, macro F1 fell further (-0.258). F1 scores decisions at the fixed stage 06 thresholds, while AUROC measures ranking. The fraction of ECG–class decisions that changed from clean increased with noise severity, reaching 0.156 with static at 0 dB and 0.229 with 6 leads dropped.
+
+*Table 18. Test-fold performance. Δ is the perturbed value minus the clean value. Brackets give paired patient bootstrap 95% confidence intervals.*
+
+| Condition | Macro AUROC [CI] | Δ macro AUROC [CI] | Macro F1 | Δ macro F1 [CI] | Flip rate |
+| --- | --- | --- | --- | --- | --- |
+| Clean | 0.925 [0.918, 0.932] | 0.000 [0.000, 0.000] | 0.741 | 0.000 [0.000, 0.000] | 0.000 |
+| Baseline wander 12 dB | 0.925 [0.917, 0.931] | -0.001 [-0.001, 0.000] | 0.740 | 0.000 [-0.005, 0.004] | 0.011 |
+| Baseline wander 6 dB | 0.922 [0.914, 0.929] | -0.004 [-0.005, -0.002] | 0.730 | -0.011 [-0.018, -0.004] | 0.031 |
+| Baseline wander 0 dB | 0.911 [0.903, 0.919] | -0.014 [-0.017, -0.011] | 0.708 | -0.032 [-0.042, -0.023] | 0.062 |
+| Static 12 dB | 0.922 [0.914, 0.929] | -0.004 [-0.005, -0.002] | 0.734 | -0.007 [-0.013, -0.001] | 0.026 |
+| Static 6 dB | 0.911 [0.902, 0.918] | -0.015 [-0.018, -0.011] | 0.701 | -0.040 [-0.050, -0.029] | 0.069 |
+| Static 0 dB | 0.870 [0.859, 0.880] | -0.056 [-0.064, -0.048] | 0.608 | -0.133 [-0.150, -0.117] | 0.156 |
+| Burst 12 dB | 0.925 [0.917, 0.931] | -0.001 [-0.001, 0.000] | 0.739 | -0.001 [-0.005, 0.002] | 0.008 |
+| Burst 6 dB | 0.924 [0.916, 0.930] | -0.002 [-0.002, -0.001] | 0.736 | -0.005 [-0.008, 0.000] | 0.013 |
+| Burst 0 dB | 0.922 [0.914, 0.929] | -0.003 [-0.004, -0.002] | 0.736 | -0.005 [-0.011, 0.001] | 0.022 |
+| Drop 1 lead | 0.919 [0.911, 0.926] | -0.007 [-0.010, -0.004] | 0.725 | -0.016 [-0.025, -0.006] | 0.039 |
+| Drop 3 leads | 0.886 [0.877, 0.895] | -0.039 [-0.045, -0.033] | 0.659 | -0.081 [-0.097, -0.064] | 0.100 |
+| Drop 6 leads | 0.802 [0.790, 0.814] | -0.123 [-0.134, -0.112] | 0.483 | -0.258 [-0.278, -0.237] | 0.229 |
+
+Across 200 clean true-positive ECG–class pairs (40 per class), sample-level IG rankings changed even when classification performance changed little (Table 19). With static at 12 dB, macro AUROC changed by -0.004. Across classes, median clean-to-noisy Spearman correlation ranged from 0.48 to 0.56 for sample IG magnitudes (rho_abs) and from 0.95 to 0.97 for positive IG shares in lead-by-window cells aligned to the R peak (rho_cell). With static at 0 dB, the corresponding ranges were 0.17 to 0.24 and 0.70 to 0.80. The median change in the QRS share of positive IG ranged from -0.20 to -0.10. With 6 leads dropped, median rho_cell fell to 0.28 to 0.38.
+
+With burst noise at 0 dB, positive IG concentrated in the burst samples. Burst enrichment divides the share of positive IG inside the bursts by the fraction of samples they occupy. Using identical masks, class medians ranged from 1.33 to 1.57 on noisy maps and from 0.95 to 1.02 on clean maps. Figure 9 shows performance and IG stability across noise levels.
+
+*Table 19. Test-fold IG stability. Entries span the lowest to highest class median (40 pairs per class). Δ QRS share is the noisy share minus the clean share.*
+
+| Condition | rho_abs | rho_cell | Δ QRS share | Burst enrichment (clean) | Burst enrichment (noisy) |
+| --- | --- | --- | --- | --- | --- |
+| Baseline wander 12 dB | 0.65 to 0.72 | 0.94 to 0.97 | -0.03 to -0.02 | — | — |
+| Baseline wander 6 dB | 0.46 to 0.55 | 0.83 to 0.91 | -0.08 to -0.06 | — | — |
+| Baseline wander 0 dB | 0.30 to 0.41 | 0.68 to 0.82 | -0.16 to -0.10 | — | — |
+| Static 12 dB | 0.48 to 0.56 | 0.95 to 0.97 | -0.04 to -0.03 | — | — |
+| Static 6 dB | 0.31 to 0.39 | 0.84 to 0.91 | -0.10 to -0.08 | — | — |
+| Static 0 dB | 0.17 to 0.24 | 0.70 to 0.80 | -0.20 to -0.10 | — | — |
+| Burst 12 dB | 0.89 to 0.91 | 0.99 to 1.00 | -0.01 to 0.00 | 0.95 to 1.02 | 1.02 to 1.15 |
+| Burst 6 dB | 0.85 to 0.88 | 0.98 to 0.99 | -0.02 to -0.01 | 0.95 to 1.02 | 1.14 to 1.31 |
+| Burst 0 dB | 0.80 to 0.84 | 0.95 to 0.97 | -0.04 to -0.03 | 0.95 to 1.02 | 1.33 to 1.57 |
+| Drop 1 lead | 0.71 to 0.75 | 0.83 to 0.85 | 0.00 to 0.01 | — | — |
+| Drop 3 leads | 0.47 to 0.49 | 0.53 to 0.59 | -0.03 to 0.02 | — | — |
+| Drop 6 leads | 0.23 to 0.29 | 0.28 to 0.38 | -0.04 to 0.03 | — | — |
+
+![Figure 9. Performance and IG stability by noise condition](figures/results/test_robustness.png)
+
+*Figure 9. Test fold. The panels show macro AUROC against SNR for the three additive noise kinds, macro AUROC against the number of dropped leads, decision flip rate by condition and median Spearman correlation of IG magnitudes by class and condition.*
+
+On ECGs without added noise, macro AUROC was 0.921 for the 513 ECGs with any PTB-XL annotator noise label and 0.927 for the 1,645 with none. The difference was -0.006 [-0.025, 0.011]. Relative to the unlabelled group, differences were -0.001 [-0.022, 0.021] for baseline drift, -0.008 [-0.034, 0.013] for static noise and -0.025 [-0.105, 0.031] for burst noise. Every difference interval included 0. Only 2 ECGs carried the `electrodes_problems` label, so this group was unevaluated. These annotator labels are distinct from stage 02 QC flags. One ECG can carry several labels, so the single-label groups overlap, but each is compared with the same group of ECGs without a label. The groups differ in case mix, so the comparisons are descriptive.
+
 ## 5. Discussion
 
 **RQ1.** ResNet1D classified the five superclasses with a test macro AUROC of 0.925 and a macro AUPRC of 0.820. This is in the range of the PTB-XL benchmark. NORM was the easiest class. HYP was the hardest, with the fewest positives (262 in test), the lowest AUPRC (0.669) and the lowest validation threshold (0.20). The errors show a bias toward predicting NORM and STTC (more FP than FN) and toward missing CD (more FN than FP).
@@ -404,6 +462,8 @@ Selected ST and T contrasts were larger with trained weights. For NORM, T enrich
 
 QRS enrichment near 3 also arose in the fully random network, so this value alone cannot tell us what the classifier learned. NORM T enrichment and the ST enrichment ratios of STTC, CD and HYP to NORM were larger with trained weights than in either control. Because strong QRS enrichment survived randomization, a report should cite a region as evidence for a prediction only when it shows a contrast against a reference group and occlusion confirms its role.
 
+For RQ3, static at 12 dB preserved the ranking of lead-by-window shares more closely than the ranking of individual samples. At 0 dB, bursts drew positive IG into the affected samples. Reports should therefore cite evidence aggregated over windows and confirmed by occlusion. A single heatmap peak can move with the noise.
+
 **Overfitting.** The validation loss started to rise after epoch 12 while the validation AUROC stayed nearly flat. Early stopping and checkpoint selection handled this, but stronger regularization or data augmentation could help in future runs.
 
 ## 6. Limitations
@@ -413,10 +473,10 @@ QRS enrichment near 3 also arose in the fully random network, so this value alon
 - **Explanations.** The atlas uses only positive IG and a single zero baseline. Fixed R-relative windows approximate cardiac phases and do not delineate individual waves. The local occlusion test checks model sensitivity on sampled windows. The clinical meaning of the heatmaps remains unverified.
 - **Subgroups.** Several subgroup cells have few positives. The QC-flagged group has 71 ECGs, and ECGs without a QC flag can still contain noise.
 - **Atlas fold.** The atlas uses the validation fold, which also selected the checkpoint and thresholds.
-- **Scope.** This run used only the unfiltered signal at 100 Hz and one architecture. The filtered variant and the interactive application are future work.
+- **Scope.** This run used only the unfiltered signal at 100 Hz and one architecture. The filtered variant remains to be evaluated. The Streamlit viewer displays ECGs, predictions, optional IG heatmaps and available cohort evidence by window.
 - **Occlusion.** Shifted control masks can overlap other waves, including QRS. A negative excess means that the target mask lowered the logit less than the same mask elsewhere on average. Occluded inputs are out of distribution. Both fills found the same positive windows within each class and ranked QRS first by excess per unit time in every class, reducing uncertainty about the fill. Logit drops are not calibrated across classes.
 - **Parameter randomization.** We ran one seeded cascade, with no independent layer resets or repeated cascades. The intervals describe each reference separately.
-- **Pending tests.** Only noise robustness remains to be tested.
+- **Noise robustness.** We tested synthetic perturbations with one seed per level. Powerline interference and recordings of muscle noise or electrode motion remain untested. IG stability covers 40 clean true-positive pairs per class. Comparisons by PTB-XL annotator noise label are descriptive.
 - **Use.** This is research code. Do not use it for clinical decisions.
 
 ## 7. Reproducibility
@@ -439,7 +499,7 @@ GPU training is not bit-exact across hardware and library versions, so a rerun c
 
 ## 8. Conclusion
 
-The full pipeline ran end to end on PTB-XL. A 3.9 M-parameter ResNet1D reached a test macro AUROC of 0.925, which is comparable to the published benchmark. Integrated Gradients highlighted inputs that the model demonstrably uses, as the occlusion test confirmed. The heatmaps also show that attribution can fall on artifacts, so they need careful reading. The validation atlas shows QRS dominance consistent with the amplitude bias of zero-baseline IG and class differences across leads, windows and beat profiles. All-beat occlusion confirmed QRS reliance in every class and T-wave evidence for NORM, while the ST and T windows for STTC fell below time-matched controls. Both the fully random network and amplitude alone gave strong QRS enrichment, while NORM T enrichment and the ST enrichment ratios of STTC, CD and HYP to NORM were larger with trained weights. The next steps are the interactive viewer, repeated seeds, the filtered-signal ablation and the robustness tests.
+The full pipeline ran end to end on PTB-XL. A 3.9 M-parameter ResNet1D reached a test macro AUROC of 0.925, which is comparable to the published benchmark. Integrated Gradients highlighted inputs that the model demonstrably uses, as the occlusion test confirmed. The heatmaps also show that attribution can fall on artifacts, so they need careful reading. The validation atlas shows QRS dominance consistent with the amplitude bias of zero-baseline IG and class differences across leads, windows and beat profiles. All-beat occlusion confirmed QRS reliance in every class and T-wave evidence for NORM, while the ST and T windows for STTC fell below time-matched controls. Both the fully random network and amplitude alone gave strong QRS enrichment, while NORM T enrichment and the ST enrichment ratios of STTC, CD and HYP to NORM were larger with trained weights. The next steps are repeated seeds, the filtered-signal ablation and tests with recorded noise.
 
 ## References
 
@@ -457,7 +517,7 @@ The full pipeline ran end to end on PTB-XL. A 3.9 M-parameter ResNet1D reached a
 
 ## Appendix: training history
 
-*Table 18. Training history by epoch.*
+*Table 20. Training history by epoch.*
 
 | Epoch | Train loss | Val loss | Val macro AUROC | Val macro AUPRC | Learning rate |
 | --- | --- | --- | --- | --- | --- |

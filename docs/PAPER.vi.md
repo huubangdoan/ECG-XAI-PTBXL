@@ -12,9 +12,9 @@ Bản tiếng Anh: [PAPER.md](PAPER.md).
 
 **Bối cảnh.** Khi báo cáo điện tâm đồ (ECG) viện dẫn dạng sóng, lời giải thích phải phản ánh đúng quyết định phân loại. Integrated Gradients (IG, gradient tích phân) có thể bám theo biên độ.
 
-**Phương pháp.** Chúng tôi huấn luyện mạng phần dư một chiều ResNet1D với 3,85 triệu tham số trên PTB-XL 1.0.3 (100 Hz, 12 chuyển đạo, năm nhóm chẩn đoán). Với tín hiệu tham chiếu (baseline) bằng 0 và 50 bước, chúng tôi tính IG cho mọi lớp trên cả 2.146 ECG validation (tập chọn mô hình). Bản đồ tổng hợp attribution dương (mức đóng góp dương) theo chuyển đạo và cửa sổ, với trọng số bằng nhau cho mỗi bệnh nhân. Chúng tôi kiểm định bằng phép che cục bộ và che mọi nhịp. IG gốc được so với IG sau từng lần đặt lại tham số và với biên độ đơn thuần.
+**Phương pháp.** Chúng tôi huấn luyện mạng phần dư một chiều ResNet1D với 3,85 triệu tham số trên PTB-XL 1.0.3 (100 Hz, 12 chuyển đạo, năm nhóm chẩn đoán). Chúng tôi tính IG với baseline 0 và 50 bước cho mọi lớp trên 2.146 ECG validation. Bản đồ tổng hợp attribution dương (mức đóng góp dương) theo chuyển đạo và cửa sổ, với trọng số bằng nhau cho mỗi bệnh nhân. Chúng tôi che cục bộ và che mọi nhịp, so sánh IG gốc với đặt lại tham số tích lũy và biên độ đơn thuần, rồi thử nhiễu và mất chuyển đạo trên tập test.
 
-**Kết quả.** Trên tập test (tập kiểm tra), macro AUROC đạt 0,925 (ước lượng điểm của các mô hình học sâu đối chuẩn 0,921-0,930), macro AUPRC đạt 0,820 và macro F1 đạt 0,741. Trong 2.267 cặp dương thật, QRS nhận 37-58% IG dương dù chỉ chiếm 13-15% thời gian. Hệ số làm giàu đạt 2,7-4,0 ở mọi lớp. Chỉ NORM có hệ số làm giàu T trên 1. Tỷ phần ST của STTC, CD và HYP gấp 2,1-2,3 lần NORM. HYP tập trung ở V5, V1 và V6, các chuyển đạo trong tiêu chuẩn Sokolow-Lyon. Che cửa sổ có attribution cao nhất làm xác suất giảm gấp 2,3 lần đối chứng (0,028 so với 0,012, Wilcoxon một phía p = 6,6 × 10⁻⁶ trên 98 bệnh nhân). Khi che trên mọi nhịp, chỉ QRS vượt đối chứng ở mọi lớp với cả hai cách điền. Ngoài QRS, chỉ T vượt đối chứng và chỉ ở NORM. Với STTC, che ST hoặc T làm logit (điểm trước sigmoid) giảm ít hơn đối chứng. Ở bước 12, trung vị của hệ số Spearman ρ giữa các giá trị IG có dấu gần 0 ở mọi lớp sau khi đặt lại toàn bộ tham số đến tận khối đầu vào (stem). Hệ số làm giàu QRS đạt 2,99-3,22 với mạng ngẫu nhiên, 2,46-2,83 với biên độ và 2,69-3,99 với trọng số đã huấn luyện.
+**Kết quả.** Trên tập test, macro AUROC đạt 0,925 (ước lượng điểm của các mô hình học sâu đối chuẩn 0,921-0,930), macro AUPRC đạt 0,820 và macro F1 đạt 0,741. Trong 2.267 cặp dương thật, QRS nhận 37-58% IG dương dù chỉ chiếm 13-15% thời gian. Hệ số làm giàu đạt 2,7-4,0 ở mọi lớp. Chỉ NORM có hệ số làm giàu T trên 1. Tỷ phần ST của STTC, CD và HYP gấp 2,1-2,3 lần NORM. HYP tập trung ở V5, V1 và V6, các chuyển đạo trong tiêu chuẩn Sokolow-Lyon. Che cửa sổ có attribution cao nhất làm xác suất giảm gấp 2,3 lần đối chứng (0,028 so với 0,012, Wilcoxon một phía p = 6,6 × 10⁻⁶ trên 98 bệnh nhân). Khi che trên mọi nhịp, chỉ QRS vượt đối chứng ở mọi lớp với cả hai cách điền. Ngoài QRS, chỉ T vượt đối chứng và chỉ ở NORM. Với STTC, che ST hoặc T làm logit (điểm trước sigmoid) giảm ít hơn đối chứng. Ở bước 12, sau khi đặt lại toàn bộ tham số, trung vị Spearman ρ của IG có dấu gần 0 ở mọi lớp. Hệ số làm giàu QRS đạt 2,99-3,22 với mạng ngẫu nhiên, 2,46-2,83 với biên độ và 2,69-3,99 với trọng số đã huấn luyện. Với mọi loại nhiễu cộng, macro AUROC thay đổi tối đa 0,004 xuống đến 12 dB (−0,056 với nhiễu tĩnh 0 dB và −0,123 khi mất 6 chuyển đạo), còn ở nhiễu tĩnh 12 dB, trung vị tương quan IG là 0,48–0,56 theo mẫu và 0,95–0,97 theo ô chuyển đạo × cửa sổ (40 cặp dương thật mỗi lớp).
 
 **Kết luận.** IG trung thực ở mức yếu, cục bộ. Phép che xác nhận vai trò của QRS ở mọi lớp và của T ở NORM. QRS vẫn làm giàu gần 3 lần với mạng ngẫu nhiên. Với trọng số đã huấn luyện, hệ số làm giàu T của NORM và tỷ số làm giàu ST của STTC, CD và HYP so với NORM cao hơn cả hai đối chứng. Báo cáo ECG chỉ nên viện dẫn bằng chứng đã qua đối chiếu và kiểm định độ trung thực.
 
@@ -50,7 +50,7 @@ Chúng tôi kiểm định IG cho một bộ phân loại 12 chuyển đạo th�
 2. **Bản đồ attribution tính theo bệnh nhân** bao phủ cả 2.146 ECG validation (10.730 bản đồ attribution). Bản đồ chia IG dương theo chuyển đạo và các cửa sổ cố định quanh đỉnh R. Chúng tôi tính *hệ số làm giàu* bằng tỷ phần attribution chia cho tỷ phần thời gian, ước lượng khoảng tin cậy bằng lấy mẫu lại (bootstrap) theo bệnh nhân và lấy trung bình các nhịp quanh đỉnh R (Mục 3.6 và 4.5).
 3. **Kiểm định độ trung thực.** Che cục bộ cho thấy IG trung thực ở mức yếu (Mục 4.6, Bảng 7). Một phép thử độc lập với gradient che từng cửa sổ trên mọi nhịp bằng hai cách điền. Đối chứng là cùng mặt nạ dịch vòng, khớp về thời lượng (Mục 3.7 và 4.7).
 4. **Sự phụ thuộc vào biên độ và ngẫu nhiên hóa tham số.** Từ công thức IG, chúng tôi chỉ ra vì sao baseline 0 ưu tiên mẫu có biên độ cao. Điều này có thể làm tăng tỷ phần QRS ở mọi lớp (Mục 3.5). Chúng tôi theo dõi thứ hạng mẫu, thứ hạng ô chuyển đạo × cửa sổ và hệ số làm giàu khi lần lượt ngẫu nhiên hóa các phần của mạng. Mốc so sánh là kết quả dùng riêng biên độ (Mục 3.7 và 4.8).
-5. **Đọc bản đồ bằng cách đối chiếu các lớp.** Đặc điểm riêng của lớp thể hiện qua khác biệt giữa các lớp, còn tỷ phần tuyệt đối của cửa sổ chưa đủ. Khác biệt phù hợp với tiêu chuẩn ECG đã biết ở HYP và CD, phù hợp một phần ở MI và ít phù hợp ở STTC (Mục 4.9).
+5. **Đọc bản đồ bằng cách đối chiếu các lớp.** Đặc điểm riêng của lớp thể hiện qua khác biệt giữa các lớp, còn tỷ phần tuyệt đối của cửa sổ chưa đủ. Khác biệt phù hợp với tiêu chuẩn ECG đã biết ở HYP và CD, phù hợp một phần ở MI và ít phù hợp ở STTC (Mục 4.10).
 
 PTB-XL không có nhãn suy tim hay phân suất tống máu, nên bài này không dự đoán suy tim. Nhồi máu cơ tim (MI) và phì đại thất trái là hai trong số những bệnh lý nền thường gặp nhất của suy tim [1]. Các công cụ giải thích và kiểm chứng ở đây là cơ sở cho các bước nghiên cứu suy tim và tạo báo cáo trong Mục 6.
 
@@ -133,7 +133,7 @@ $$
 A_{\ell,t} = x_{\ell,t} \cdot \bar g_{\ell,t}, \qquad \bar g_{\ell,t} = \int_0^1 \partial_{\ell,t} f_c(\alpha x)\, d\alpha .
 $$
 
-Attribution bằng giá trị đầu vào nhân với gradient trung bình dọc đường tích phân. Trong không gian z-score, $x_{\ell,t}$ là độ lệch so với trung bình của chuyển đạo. Các độ lệch lớn nhất nằm ở phức bộ QRS. Trừ khi $\bar g$ ở các mẫu QRS nhỏ hơn một cách có hệ thống, khối lượng attribution sẽ bám theo biên độ. Ở các vùng biên độ thấp như đoạn PR và ST, những lệch nhỏ so với đường đẳng điện mới mang ý nghĩa lâm sàng. Khi các gradient trung bình dọc đường tích phân có độ lớn tương đương nhau, độ lệch đầu vào càng nhỏ thì độ lớn của attribution càng nhỏ. Vì vậy, các vùng này thường nhận ít attribution. Đây là đặc tính dự kiến của phương pháp chứ không phải lỗi triển khai, phù hợp với kết quả về ảnh hưởng của biên độ trong [23]. Vì vậy, chúng tôi thận trọng khi diễn giải tỷ phần tuyệt đối và đối chiếu kết quả giữa các lớp (Mục 4.9).
+Attribution bằng giá trị đầu vào nhân với gradient trung bình dọc đường tích phân. Trong không gian z-score, $x_{\ell,t}$ là độ lệch so với trung bình của chuyển đạo. Các độ lệch lớn nhất nằm ở phức bộ QRS. Trừ khi $\bar g$ ở các mẫu QRS nhỏ hơn một cách có hệ thống, khối lượng attribution sẽ bám theo biên độ. Ở các vùng biên độ thấp như đoạn PR và ST, những lệch nhỏ so với đường đẳng điện mới mang ý nghĩa lâm sàng. Khi các gradient trung bình dọc đường tích phân có độ lớn tương đương nhau, độ lệch đầu vào càng nhỏ thì độ lớn của attribution càng nhỏ. Vì vậy, các vùng này thường nhận ít attribution. Đây là đặc tính dự kiến của phương pháp chứ không phải lỗi triển khai, phù hợp với kết quả về ảnh hưởng của biên độ trong [23]. Vì vậy, chúng tôi thận trọng khi diễn giải tỷ phần tuyệt đối và đối chiếu kết quả giữa các lớp (Mục 4.10).
 
 ### 3.6 Bản đồ attribution (bước 10)
 
@@ -172,6 +172,12 @@ trong đó $\bar s_{p,w}$ và $\bar\tau_{p,w}$ là các giá trị trung bình t
 Mỗi bước ghi và kiểm tra dấu nhận dạng của đầu vào. Các mục kiểm tra gồm mã SHA256 của checkpoint, mã băm cấu hình dữ liệu, mã SHA256 của các mảng đã xử lý so với danh mục ở bước chuẩn bị, chỉ mục attribution và seed, cùng các tệp ngưỡng và dự đoán. Bước 10 còn kiểm tra hai tệp xác suất đã công bố có khớp trong dung sai 10⁻⁴ hay không. Chênh lệch lớn nhất của lần chạy này là 0,0. Xác suất đã công bố được tính trên RTX 3090 bằng phép tích chập TF32 mặc định của PyTorch. Trong lần chạy này, kết quả khác float32 đầy đủ nhiều nhất 3,6 × 10⁻⁴. Vì vậy, bước 11 tính bằng float32, tắt TF32 và yêu cầu từng xác suất tính lại khớp với giá trị công bố trong dung sai 10⁻³. Mục tiêu là phát hiện nhầm mô hình hoặc đầu vào, đồng thời chấp nhận sai khác do làm tròn. Mỗi bước xóa dấu hoàn thành cũ trước khi tính và chỉ ghi dấu mới sau cùng. Vì vậy, đầu ra của một lần chạy thất bại không thể bị hiểu nhầm là kết quả hiện hành. Mọi kết quả đều đến từ một lần huấn luyện (seed 42).
 
 Bước 12 tính lại IG bằng float32 trên CUDA, tắt TF32 và chế độ tự động đổi độ chính xác (autocast). Trước khi thay đầu ra, bước này đối chiếu bốn mục. Mã SHA256 của toàn bộ tệp attribution lưu ở bước 07 phải khớp với dấu nhận dạng ở bước 10. Cấu hình IG trong tệp đi kèm phải khớp thông tin nguồn gốc bước 10. Xác suất từ mô hình đã huấn luyện phải khớp với giá trị công bố (dung sai 10⁻³, chênh lệch lớn nhất 3,6 × 10⁻⁴). Tỷ phần IG từng cặp tính từ bản đồ đã lưu phải khớp tệp CSV các cặp của bước 10 (chênh lệch lớn nhất 0,0). Sau khi tính hệ số làm giàu, bước này còn kiểm tra các trung bình từ trọng số đã huấn luyện có khớp bước 10 trong dung sai 10⁻⁹ hay không.
+
+### 3.9 Độ bền với nhiễu (bước 13)
+
+Trước khi chuẩn hóa z-score bằng thống kê tập huấn luyện, chúng tôi thêm trôi đường nền dạng sin, nhiễu tĩnh Gauss hoặc nhiễu Gauss từng đợt vào ECG test theo đơn vị mV ở 24, 18, 12, 6 và 0 dB. SNR là tỷ số giữa trung bình phương sai tín hiệu của các chuyển đạo và công suất nhiễu, biểu diễn bằng decibel. Với nhiễu từng đợt, công suất nhiễu được tính trong đợt. Chúng tôi bỏ qua nhiễu điện lưới vì 50 Hz là tần số Nyquist khi lấy mẫu ở 100 Hz. Để mô phỏng mất chuyển đạo, chúng tôi đặt 1, 3 hoặc 6 chuyển đạo ngẫu nhiên về 0 mV và giữ nguyên các chuyển đạo dẫn xuất còn lại. Trong từng loại nhiễu, mỗi ECG dùng cùng chuỗi ngẫu nhiên ở mọi mức. Các phép thử tổng hợp này đánh giá đáp ứng của mô hình mà không mô phỏng nhiễu ghi ECG thực tế hay các nhãn nhiễu do người chú giải PTB-XL gán.
+
+Chúng tôi đo thay đổi macro AUROC và F1, tỷ lệ đổi quyết định ở ngưỡng bước 06 và thay đổi tuyệt đối trung bình của xác suất. Khoảng tin cậy 95% lấy theo phân vị từ 1.000 lần bootstrap ghép cặp theo bệnh nhân. Mọi điều kiện dùng cùng 40 cặp ECG–lớp dương thật trên tín hiệu sạch cho mỗi lớp (mỗi bệnh nhân một ECG trong từng lớp). IG dùng baseline 0, 50 bước, lô nội bộ 64 và seed 42. Chúng tôi so sánh tương quan Spearman của độ lớn IG theo mẫu (ρ<sub>abs</sub>) và của tỷ phần theo ô chuyển đạo × cửa sổ (ρ<sub>cell</sub>) giữa bản đồ sạch và bản đồ nhiễu, thay đổi tỷ phần IG dương ở QRS và ST, cùng hệ số làm giàu trong đợt nhiễu. Riêng trên tín hiệu sạch, chúng tôi so sánh mô tả macro AUROC theo nhãn nhiễu của người chú giải PTB-XL.
 
 ---
 
@@ -429,7 +435,58 @@ Hệ số làm giàu QRS không thay đổi đơn điệu (Bảng 12). Trên cá
 
 Với trọng số đã huấn luyện, hệ số làm giàu T ở NORM và một số tỷ số làm giàu ST giữa các lớp cao hơn (Bảng 11). Ở NORM, hệ số làm giàu T đạt 1,20 [1,18 đến 1,22] với trọng số đã huấn luyện, 0,90 tại stem và 1,02 khi chỉ dùng biên độ. Bước 11 cũng xác nhận vai trò của sóng T đối với NORM. Ở MI và CD, hệ số làm giàu T lần lượt là 0,48 và 0,49 với trọng số đã huấn luyện, so với 0,74 và 0,82 tại stem. Ở NORM, hệ số làm giàu ST là 0,42 với trọng số đã huấn luyện, 0,58 tại stem và 0,70 khi chỉ dùng biên độ. Với STTC, CD và HYP, tỷ số làm giàu ST so với NORM (tỷ số giữa các hệ số làm giàu trung bình) là 1,90-2,21 với trọng số đã huấn luyện, 1,29-1,34 tại stem và 1,21-1,24 khi chỉ dùng biên độ.
 
-### 4.9 Phân tích
+### 4.9 Độ bền với nhiễu (RQ3, bước 13)
+
+Trên tập test sạch, macro AUROC đạt 0,925 và macro F1 đạt 0,741, khớp với kết quả đã báo cáo. Xác suất tính lại lệch tối đa 0,000521 so với bước 05, trong dung sai 0,001. Từ 24 xuống 12 dB, mức thay đổi tuyệt đối của macro AUROC không vượt quá 0,004 với cả ba loại nhiễu cộng. Ở 0 dB, chênh lệch so với tín hiệu sạch là −0,056 với nhiễu tĩnh, −0,014 với trôi đường nền và −0,003 với nhiễu từng đợt (Bảng 14). Mức 0 dB của nhiễu từng đợt tính trong đợt. Các đợt chiếm trung bình 0,170 tổng số mẫu và SNR trung bình trên toàn bản ghi là 7,8 dB.
+
+Khi mất 1, 3 và 6 chuyển đạo, macro AUROC thay đổi lần lượt −0,007, −0,039 và −0,123. Với 6 chuyển đạo bị mất, macro F1 giảm nhiều hơn (−0,258). F1 tính trên quyết định ở ngưỡng cố định của bước 06, còn AUROC đo khả năng xếp hạng. Tỷ lệ quyết định ECG–lớp thay đổi so với tín hiệu sạch tăng theo mức nhiễu, đạt 0,156 với nhiễu tĩnh 0 dB và 0,229 khi mất 6 chuyển đạo.
+
+**Bảng 14.** Hiệu năng trên tập test. Δ là giá trị sau gây nhiễu trừ giá trị sạch. Trong ngoặc vuông là khoảng tin cậy 95% từ bootstrap ghép cặp theo bệnh nhân.
+
+| Điều kiện | Macro AUROC [KTC] | Δ macro AUROC [KTC] | Macro F1 | Δ macro F1 [KTC] | Tỷ lệ đổi quyết định |
+| --- | --- | --- | --- | --- | --- |
+| Sạch | 0,925 [0,918 đến 0,932] | 0,000 [0,000 đến 0,000] | 0,741 | 0,000 [0,000 đến 0,000] | 0,000 |
+| Trôi đường nền 12 dB | 0,925 [0,917 đến 0,931] | −0,001 [−0,001 đến 0,000] | 0,740 | 0,000 [−0,005 đến 0,004] | 0,011 |
+| Trôi đường nền 6 dB | 0,922 [0,914 đến 0,929] | −0,004 [−0,005 đến −0,002] | 0,730 | −0,011 [−0,018 đến −0,004] | 0,031 |
+| Trôi đường nền 0 dB | 0,911 [0,903 đến 0,919] | −0,014 [−0,017 đến −0,011] | 0,708 | −0,032 [−0,042 đến −0,023] | 0,062 |
+| Nhiễu tĩnh 12 dB | 0,922 [0,914 đến 0,929] | −0,004 [−0,005 đến −0,002] | 0,734 | −0,007 [−0,013 đến −0,001] | 0,026 |
+| Nhiễu tĩnh 6 dB | 0,911 [0,902 đến 0,918] | −0,015 [−0,018 đến −0,011] | 0,701 | −0,040 [−0,050 đến −0,029] | 0,069 |
+| Nhiễu tĩnh 0 dB | 0,870 [0,859 đến 0,880] | −0,056 [−0,064 đến −0,048] | 0,608 | −0,133 [−0,150 đến −0,117] | 0,156 |
+| Nhiễu từng đợt 12 dB | 0,925 [0,917 đến 0,931] | −0,001 [−0,001 đến 0,000] | 0,739 | −0,001 [−0,005 đến 0,002] | 0,008 |
+| Nhiễu từng đợt 6 dB | 0,924 [0,916 đến 0,930] | −0,002 [−0,002 đến −0,001] | 0,736 | −0,005 [−0,008 đến 0,000] | 0,013 |
+| Nhiễu từng đợt 0 dB | 0,922 [0,914 đến 0,929] | −0,003 [−0,004 đến −0,002] | 0,736 | −0,005 [−0,011 đến 0,001] | 0,022 |
+| Mất 1 chuyển đạo | 0,919 [0,911 đến 0,926] | −0,007 [−0,010 đến −0,004] | 0,725 | −0,016 [−0,025 đến −0,006] | 0,039 |
+| Mất 3 chuyển đạo | 0,886 [0,877 đến 0,895] | −0,039 [−0,045 đến −0,033] | 0,659 | −0,081 [−0,097 đến −0,064] | 0,100 |
+| Mất 6 chuyển đạo | 0,802 [0,790 đến 0,814] | −0,123 [−0,134 đến −0,112] | 0,483 | −0,258 [−0,278 đến −0,237] | 0,229 |
+
+Trên 200 cặp ECG–lớp dương thật khi tín hiệu sạch (40 cặp mỗi lớp), thứ hạng độ lớn IG theo mẫu thay đổi ngay cả khi hiệu năng phân loại thay đổi ít (Bảng 15). Với nhiễu tĩnh 12 dB, macro AUROC thay đổi −0,004. Trung vị tương quan Spearman giữa bản đồ sạch và bản đồ nhiễu dao động từ 0,48 đến 0,56 giữa các lớp khi xét độ lớn IG theo mẫu (ρ<sub>abs</sub>), và từ 0,95 đến 0,97 khi xét tỷ phần IG dương theo ô chuyển đạo × cửa sổ tính từ đỉnh R (ρ<sub>cell</sub>). Ở 0 dB với nhiễu tĩnh, các khoảng tương ứng là 0,17 đến 0,24 và 0,70 đến 0,80. Thay đổi trung vị của tỷ phần IG dương trong cửa sổ QRS là −0,20 đến −0,10. Khi mất 6 chuyển đạo, trung vị ρ<sub>cell</sub> chỉ còn 0,28 đến 0,38.
+
+Với nhiễu từng đợt ở 0 dB, IG dương tập trung vào các mẫu trong đợt. Hệ số làm giàu là tỷ phần IG dương trong đợt chia cho tỷ phần mẫu thuộc đợt. Dùng cùng mặt nạ, trung vị theo lớp là 1,33 đến 1,57 trên bản đồ nhiễu và 0,95 đến 1,02 trên bản đồ sạch. Hình 7 cho thấy hiệu năng và độ ổn định IG ở từng mức nhiễu.
+
+**Bảng 15.** Độ ổn định của IG trên tập test. Mỗi ô cho biết khoảng từ trung vị thấp nhất đến trung vị cao nhất giữa các lớp (40 cặp mỗi lớp). Δ tỷ phần QRS được tính bằng tỷ phần sau gây nhiễu trừ tỷ phần sạch.
+
+| Điều kiện | ρ<sub>abs</sub> | ρ<sub>cell</sub> | Δ tỷ phần QRS | Làm giàu trong đợt (sạch) | Làm giàu trong đợt (nhiễu) |
+| --- | --- | --- | --- | --- | --- |
+| Trôi đường nền 12 dB | 0,65 đến 0,72 | 0,94 đến 0,97 | −0,03 đến −0,02 | — | — |
+| Trôi đường nền 6 dB | 0,46 đến 0,55 | 0,83 đến 0,91 | −0,08 đến −0,06 | — | — |
+| Trôi đường nền 0 dB | 0,30 đến 0,41 | 0,68 đến 0,82 | −0,16 đến −0,10 | — | — |
+| Nhiễu tĩnh 12 dB | 0,48 đến 0,56 | 0,95 đến 0,97 | −0,04 đến −0,03 | — | — |
+| Nhiễu tĩnh 6 dB | 0,31 đến 0,39 | 0,84 đến 0,91 | −0,10 đến −0,08 | — | — |
+| Nhiễu tĩnh 0 dB | 0,17 đến 0,24 | 0,70 đến 0,80 | −0,20 đến −0,10 | — | — |
+| Nhiễu từng đợt 12 dB | 0,89 đến 0,91 | 0,99 đến 1,00 | −0,01 đến 0,00 | 0,95 đến 1,02 | 1,02 đến 1,15 |
+| Nhiễu từng đợt 6 dB | 0,85 đến 0,88 | 0,98 đến 0,99 | −0,02 đến −0,01 | 0,95 đến 1,02 | 1,14 đến 1,31 |
+| Nhiễu từng đợt 0 dB | 0,80 đến 0,84 | 0,95 đến 0,97 | −0,04 đến −0,03 | 0,95 đến 1,02 | 1,33 đến 1,57 |
+| Mất 1 chuyển đạo | 0,71 đến 0,75 | 0,83 đến 0,85 | 0,00 đến 0,01 | — | — |
+| Mất 3 chuyển đạo | 0,47 đến 0,49 | 0,53 đến 0,59 | −0,03 đến 0,02 | — | — |
+| Mất 6 chuyển đạo | 0,23 đến 0,29 | 0,28 đến 0,38 | −0,04 đến 0,03 | — | — |
+
+![Hình 7](figures/results/test_robustness.png)
+
+*Hình 7. Trên tập test, các ô lần lượt biểu diễn macro AUROC theo SNR cho ba loại nhiễu cộng, macro AUROC theo số chuyển đạo bị mất, tỷ lệ đổi quyết định theo điều kiện và trung vị tương quan Spearman của độ lớn IG theo lớp và điều kiện.*
+
+Trên ECG không thêm nhiễu, macro AUROC là 0,921 ở 513 ECG có ít nhất một nhãn nhiễu do người chú giải PTB-XL gán và 0,927 ở 1.645 ECG không có nhãn nhiễu. Chênh lệch là −0,006 [−0,025 đến 0,011]. So với nhóm không có nhãn nhiễu, chênh lệch là −0,001 [−0,022 đến 0,021] với nhãn trôi đường nền, −0,008 [−0,034 đến 0,013] với nhãn nhiễu tĩnh và −0,025 [−0,105 đến 0,031] với nhãn nhiễu từng đợt. Mọi khoảng tin cậy của chênh lệch đều chứa 0. Chỉ 2 ECG có nhãn `electrodes_problems` nên nhóm này không được đánh giá. Các nhãn của người chú giải khác với cờ QC của bước 02. Một ECG có thể mang nhiều nhãn nên các nhóm theo từng nhãn chồng lấp nhau, nhưng mỗi nhóm đều được so với cùng nhóm ECG không có nhãn. Thành phần ca bệnh giữa các nhóm khác nhau nên so sánh này chỉ mang tính mô tả.
+
+### 4.10 Phân tích
 
 **(a) Vai trò của QRS và tỷ phần IG ở QRS.** QRS có hệ số làm giàu 2,7-4,0 ở mọi lớp, kể cả NORM. IG với baseline 0 ưu tiên mẫu có biên độ cao (Mục 3.5), phù hợp với quan sát của Gumpfer và cộng sự [23] về các phương pháp dùng gradient trên PTB-XL. Bước 11 xác nhận bộ phân loại dựa vào QRS dù phép thử không dùng gradient. Hệ số làm giàu QRS đạt 2,99-3,22 với mạng hoàn toàn ngẫu nhiên và 2,46-2,83 với riêng biên độ (Mục 4.8). Do đó, giá trị tuyệt đối gần 3 chưa chứng minh được mô hình đã học đặc trưng này. So với mạng ngẫu nhiên, ước lượng điểm của mạng đã huấn luyện cao hơn ở MI và CD, gần bằng ở NORM và thấp hơn ở STTC và HYP. Cả hai đối chứng đều chưa tách được biên độ khỏi kiến trúc mạng hoặc định lượng được mức biên độ làm tăng tỷ phần QRS sau huấn luyện.
 
@@ -448,11 +505,13 @@ Với trọng số đã huấn luyện, hệ số làm giàu T ở NORM và mộ
 
 **(f) Cách đọc mức giảm vượt đối chứng âm.** Phép dịch vòng có thể đưa một mặt nạ đối chứng ngắn sang sóng khác, kể cả QRS. Chênh lệch âm nghĩa là tính trung bình, che vùng đích làm logit giảm ít hơn khi đặt cùng mặt nạ ở vị trí khác trong chu kỳ. Kết quả này chưa chứng minh sóng đó gây bất lợi cho dự đoán lớp. Tín hiệu sau khi che nằm ngoài phân phối. Trong từng lớp, hai cách điền xác định cùng các cửa sổ cho chênh lệch dương. Ở mọi lớp, QRS đứng đầu về mức giảm vượt đối chứng trên một đơn vị thời gian. Sự đồng thuận này làm giảm, nhưng chưa loại trừ, lo ngại về ảnh hưởng của cách điền.
 
+**(g) Nhiễu và cách tổng hợp bằng chứng.** Với RQ3, ở mức nhiễu tĩnh 12 dB, thứ hạng tỷ phần theo ô chuyển đạo × cửa sổ ổn định hơn thứ hạng theo từng mẫu. Ở 0 dB, IG dương tập trung vào các mẫu nằm trong đợt nhiễu. Vì vậy, báo cáo nên viện dẫn bằng chứng đã được tổng hợp theo cửa sổ và xác nhận bằng phép che. Vị trí đỉnh trên một bản đồ nhiệt có thể thay đổi khi có nhiễu.
+
 ---
 
 ## 5. Kết luận
 
-ResNet1D chuẩn đạt hiệu năng ngang mức benchmark trên PTB-XL (macro AUROC test 0,925). Phân tích IG trên toàn bộ tập validation với trọng số theo bệnh nhân mang lại năm kết quả. (1) IG cục bộ trung thực ở mức yếu. Che cửa sổ có attribution cao nhất làm đầu ra giảm gấp 2,3 lần đối chứng. (2) Mọi lớp tập trung attribution ở QRS, nơi IG với baseline 0 ưu tiên mẫu biên độ cao. (3) Khác biệt giữa các lớp tái hiện các chuyển đạo Sokolow-Lyon trong phì đại thất và phân bố ở V1 cùng các chuyển đạo dưới trong rối loạn dẫn truyền. (4) Phép che độc lập với gradient xác nhận vai trò của QRS ở mọi lớp và vai trò của sóng T riêng ở NORM. Ở STTC, che ST hoặc T làm logit giảm ít hơn đối chứng khớp thời gian, nên nguồn bằng chứng chính vẫn là QRS. (5) QRS cũng làm giàu mạnh ở mạng hoàn toàn ngẫu nhiên và khi chỉ dùng biên độ. Với trọng số đã huấn luyện, hệ số làm giàu T của NORM và tỷ số làm giàu ST của STTC, CD và HYP so với NORM cao hơn cả hai đối chứng. Vì vậy, bản đồ attribution cung cấp *giả thuyết* về cách mô hình hoạt động. Chỉ sau khi tổng hợp, đối chiếu và kiểm tra bằng cách gây nhiễu, các giả thuyết mới trở thành *bằng chứng*.
+ResNet1D chuẩn đạt hiệu năng ngang mức benchmark trên PTB-XL (macro AUROC test 0,925). Phân tích IG trên toàn bộ tập validation với trọng số theo bệnh nhân mang lại năm kết quả. (1) IG cục bộ trung thực ở mức yếu. Che cửa sổ có attribution cao nhất làm đầu ra giảm gấp 2,3 lần đối chứng. (2) Mọi lớp tập trung attribution ở QRS, nơi IG với baseline 0 ưu tiên mẫu biên độ cao. (3) Khác biệt giữa các lớp tái hiện các chuyển đạo Sokolow-Lyon trong phì đại thất và phân bố ở V1 cùng các chuyển đạo dưới trong rối loạn dẫn truyền. (4) Phép che độc lập với gradient xác nhận vai trò của QRS ở mọi lớp và vai trò của sóng T riêng ở NORM. Ở STTC, che ST hoặc T làm logit giảm ít hơn đối chứng khớp thời gian, nên nguồn bằng chứng chính vẫn là QRS. (5) QRS cũng làm giàu mạnh ở mạng hoàn toàn ngẫu nhiên và khi chỉ dùng biên độ. Với trọng số đã huấn luyện, hệ số làm giàu T của NORM và tỷ số làm giàu ST của STTC, CD và HYP so với NORM cao hơn cả hai đối chứng. Vì vậy, bản đồ attribution cung cấp *giả thuyết* về cách mô hình hoạt động. Chỉ sau khi tổng hợp, đối chiếu và kiểm tra bằng cách gây nhiễu, các giả thuyết mới trở thành *bằng chứng*. Với nhiễu tĩnh 12 dB, thứ hạng tỷ phần IG theo ô chuyển đạo × cửa sổ ổn định hơn thứ hạng độ lớn IG theo từng mẫu.
 
 ### Hạn chế
 
@@ -464,7 +523,7 @@ ResNet1D chuẩn đạt hiệu năng ngang mức benchmark trên PTB-XL (macro A
 - **Thiếu nhãn suy tim.** PTB-XL không có nhãn suy tim hoặc phân suất tống máu nên mối liên hệ với suy tim là gián tiếp.
 - **Phép che.** Đầu vào bị che nằm ngoài phân phối. Mặt nạ đối chứng dịch vòng có thể trùng sóng khác, kể cả QRS. Mức giảm logit chưa được hiệu chuẩn để so sánh giữa các lớp.
 - **Ngẫu nhiên hóa tham số.** Chúng tôi chỉ chạy một chuỗi ngẫu nhiên hóa với seed cố định. Chưa đặt lại từng tầng độc lập hoặc chạy lặp lại chuỗi. Mỗi khoảng tin cậy chỉ mô tả một mốc tham chiếu.
-- **Phép thử còn lại.** Chỉ còn độ bền với nhiễu chưa được kiểm tra.
+- **Độ bền với nhiễu.** Chúng tôi thử nhiễu tổng hợp với một seed cho mỗi mức. Nhiễu điện lưới và bản ghi nhiễu cơ hoặc nhiễu do điện cực chuyển động nằm ngoài phạm vi phép thử. Độ ổn định của IG được đánh giá trên 40 cặp dương thật khi tín hiệu sạch cho mỗi lớp. So sánh theo nhãn nhiễu của người chú giải PTB-XL chỉ mang tính mô tả.
 
 ---
 
@@ -473,12 +532,12 @@ ResNet1D chuẩn đạt hiệu năng ngang mức benchmark trên PTB-XL (macro A
 1. **Mở rộng phép kiểm tra bằng ngẫu nhiên hóa tham số.**
    - Đã hoàn tất chuỗi ngẫu nhiên hóa tích lũy [19] và mốc tham chiếu biên độ không dùng mô hình ($|x|$) (Mục 4.8).
    - Lặp lại chuỗi với các seed khác, ngẫu nhiên hóa từng tầng độc lập và thực hiện cùng phép kiểm tra với các baseline IG khác.
-2. **Độ bền (hướng 2 trong đề cương).** Thêm có kiểm soát các dạng nhiễu gồm trôi đường nền, nhiễu điện lưới, nhiễu cơ và nhiễu do điện cực chuyển động, ở các tỷ số tín hiệu trên nhiễu (SNR) đã hiệu chuẩn. Đo thay đổi về hiệu năng, độ ổn định của dự đoán và độ ổn định của attribution, kết hợp các chú thích chất lượng của PTB-XL.
+2. **Độ bền (hướng 2 trong đề cương).** Thử nhiễu ghi thực tế, gồm bản ghi nhiễu cơ và nhiễu do điện cực chuyển động từ MIT-BIH Noise Stress Test Database. Đánh giá nhiễu điện lưới ở tần số lấy mẫu 500 Hz và so sánh huấn luyện có và không bổ sung nhiễu.
 3. **Cải thiện baseline và cửa sổ.** So sánh baseline 0 với baseline bất biến với phép dịch [36], baseline làm trơn hoặc dựa trên nhịp trung vị, và phương pháp expected gradients (gradient kỳ vọng). Thay cửa sổ cố định bằng bộ xác định ranh giới sóng đã được thẩm định trên LUDB [42].
 4. **Thống kê.** Dùng ít nhất năm seed, tính khoảng tin cậy bootstrap cho các chỉ số và dùng kiểm định DeLong để so sánh mô hình. Đánh giá bộ phân loại trên dữ liệu 500 Hz và các quần thể độc lập, chẳng hạn dữ liệu Ningbo/Chapman.
 5. **Mở rộng sang suy tim.** Tinh chỉnh hoặc đánh giá thông tin mà bộ mã hóa đã học trên dữ liệu có nhãn siêu âm tim, chẳng hạn bộ EchoNext đã công bố [3] hoặc MIMIC-IV-ECG liên kết với báo cáo siêu âm tim. Báo cáo kết quả phát hiện LVEF ≤ 40% và kiểm tra khả năng áp dụng bản đồ đối chiếu sang bài toán mới, chẳng hạn bằng chứng MI và HYP là bệnh lý nền của suy tim.
 6. **Tạo báo cáo dựa trên bằng chứng.** Dùng bằng chứng có cấu trúc đã được kiểm chứng thay cho bản đồ nhiệt thô khi tạo báo cáo. Mỗi nhận định đề xuất nêu chuyển đạo, cửa sổ, chiều tác động và mức tương phản với NORM, kèm hệ số làm giàu, khoảng bootstrap và kết quả che ở bước 11. Chỉ những nhận định vượt ngưỡng mới được đưa vào mẫu báo cáo hoặc mô hình ngôn ngữ. Theo hướng tiếp cận của GEM [17], đánh giá cả độ chính xác lâm sàng lẫn độ trung thực của báo cáo, đồng thời kiểm tra tác động khi gây nhiễu vùng được viện dẫn.
-7. **Ứng dụng tương tác.** Trình xem Streamlit (sản phẩm số 4 của đề cương) sẽ hiển thị cạnh nhau ECG, dự đoán, bản đồ nhiệt và kết quả đối chiếu lớp đó trên bản đồ.
+7. **Ứng dụng tương tác.** Trình xem Streamlit (sản phẩm số 4 của đề cương) hiển thị ECG được chọn, xác suất và ngưỡng từng lớp, lớp phủ IG tùy chọn cho lớp đang xem và bằng chứng hiện có của nhóm theo từng cửa sổ, gồm kết quả phép che. Có thể đánh giá với người đọc xem họ có phân biệt được đỉnh trên bản đồ nhiệt riêng lẻ với cửa sổ đã được phép che xác nhận hay không.
 
 ---
 

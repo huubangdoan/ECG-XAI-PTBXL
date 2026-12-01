@@ -12,9 +12,9 @@ Vietnamese version: [PAPER.vi.md](PAPER.vi.md).
 
 **Background.** ECG reports that cite a waveform as evidence require explanations faithful to the classifier. Integrated Gradients (IG) can follow signal amplitude.
 
-**Methods.** We trained a 3.85 M-parameter ResNet1D on PTB-XL 1.0.3 (100 Hz, 12 leads, five diagnostic superclasses). We computed IG for all classes on all 2,146 validation ECGs using a zero baseline and 50 steps. A patient-weighted atlas summarized positive IG by lead and window. We tested faithfulness by local and all-beat occlusion and compared trained IG with a cumulative parameter reset and an amplitude-only reference.
+**Methods.** We trained a 3.85 M-parameter ResNet1D on PTB-XL 1.0.3 (100 Hz, 12 leads, five diagnostic superclasses). We computed zero-baseline IG (50 steps) for all classes on 2,146 validation ECGs. A patient-weighted atlas summarized positive IG by lead and window. We tested local and all-beat occlusion, compared trained IG with cumulative parameter resets and amplitude alone, and stress-tested noise and lead loss on test ECGs.
 
-**Results.** Test macro AUROC was 0.925 (point estimates for benchmark deep models 0.921-0.930), macro AUPRC 0.820 and macro F1 0.741. Across 2,267 true-positive pairs, QRS held 37-58% of positive IG in 13-15% of the time, an enrichment of 2.7-4.0 in every class. Only NORM had T enrichment above 1. The ST share of STTC, CD and HYP was 2.1-2.3 times the NORM share. HYP concentrated on V5, V1 and V6, the Sokolow-Lyon leads. The probability drop after local occlusion of the highest-attribution window was 2.3 times as large as the control drop (0.028 vs 0.012, one-sided Wilcoxon p = 6.6 × 10⁻⁶ over 98 patients). With all-beat occlusion, QRS was the only window above controls in every class with both fills; T was the only additional window above controls, and only for NORM. For STTC, the ST and T logit drops were below controls. In stage 12, median signed Spearman ρ was near 0 in every class at the fully random stem. QRS enrichment was 2.99-3.22 for the random network, 2.46-2.83 for amplitude alone and 2.69-3.99 with trained weights.
+**Results.** Test macro AUROC was 0.925 (point estimates for benchmark deep models 0.921-0.930), macro AUPRC 0.820 and macro F1 0.741. In 2,267 true-positive pairs, QRS held 37-58% of positive IG in 13-15% of the time, giving 2.7-4.0 enrichment across classes. Only NORM had T enrichment above 1. The ST share of STTC, CD and HYP was 2.1-2.3 times the NORM share. HYP concentrated on V5, V1 and V6, the Sokolow-Lyon leads. Locally occluding the highest-attribution window reduced probability 2.3 times as much as control occlusion (0.028 vs 0.012, one-sided Wilcoxon p = 6.6 × 10⁻⁶ over 98 patients). With both all-beat fills, QRS was the only window above controls in every class; the only other was T, for NORM. For STTC, the ST and T logit drops were below controls. At the fully random stem, median signed Spearman ρ was near 0 in every class. QRS enrichment was 2.99-3.22 for the random network, 2.46-2.83 for amplitude alone and 2.69-3.99 with trained weights. Across additive noises, macro AUROC stayed within 0.004 of clean down to 12 dB (−0.056 for static at 0 dB and −0.123 for 6 dropped leads), while static 12 dB gave median IG correlations of 0.48–0.56 by sample and 0.95–0.97 by lead-by-window cell (40 true-positive pairs per class).
 
 **Conclusions.** IG was faithful in a weak, local sense. Occlusion confirmed QRS reliance across classes and T-wave evidence for NORM. Absolute QRS enrichment near 3 also arose without trained weights. NORM T enrichment and the ST enrichment ratios of STTC, CD and HYP to NORM were larger with trained weights than in either control. ECG reports should cite evidence that passes both contrast and faithfulness checks.
 
@@ -50,7 +50,7 @@ This paper audits IG for a standard 12-lead classifier on *the full validation f
 2. **A patient-weighted attribution atlas** of all 2,146 validation ECGs (10,730 attribution maps). It partitions positive IG by lead and fixed R-relative window, reports *enrichment* (attribution share ÷ time share) with patient-level bootstrap intervals, and averages beats around the R peak (Sections 3.6 and 4.5).
 3. **Faithfulness tests.** Local occlusion shows that IG is faithful in a weak sense (Section 4.6, Table 7). A gradient-free test occludes each window across all beats using two fills and time-matched circular-shift controls (Sections 3.7 and 4.7).
 4. **Amplitude coupling and parameter randomization.** A short derivation shows why zero-baseline IG favours high-amplitude samples, which can inflate the QRS share in every class (Section 3.5). We tested how sample ranks, lead-by-window ranks and window enrichment changed under cascading parameter randomization and compared them with amplitude alone (Sections 3.7 and 4.8).
-5. **Contrastive reading of the atlas.** The class-specific information is in the contrasts between classes, not in the absolute window shares. These contrasts match known ECG criteria for HYP and CD, partly match for MI and are weak for STTC (Section 4.9).
+5. **Contrastive reading of the atlas.** The class-specific information is in the contrasts between classes, not in the absolute window shares. These contrasts match known ECG criteria for HYP and CD, partly match for MI and are weak for STTC (Section 4.10).
 
 PTB-XL has no HF or ejection-fraction labels, so this paper does not predict HF. MI and left ventricular hypertrophy are two of the most common substrates of HF [1]. The explanation and verification tools here are the base for the HF and report-generation stages planned in Section 6.
 
@@ -133,7 +133,7 @@ $$
 A_{\ell,t} = x_{\ell,t} \cdot \bar g_{\ell,t}, \qquad \bar g_{\ell,t} = \int_0^1 \partial_{\ell,t} f_c(\alpha x)\, d\alpha .
 $$
 
-The attribution is the input value multiplied by a path-averaged gradient. In z-score space $x_{\ell,t}$ is the deviation from the lead mean, and the QRS complex holds the largest deviations. Unless $\bar g$ is systematically smaller at QRS samples, attribution mass follows amplitude. When path-averaged gradients have comparable magnitudes, smaller input deviations yield smaller attribution magnitudes. Low-amplitude regions such as the PR and ST segments, whose clinical meaning lies in small deviations from the isoelectric line, therefore tend to receive little attribution. This is not a flaw of the implementation. It is the expected behaviour of the method, and it matches the amplitude-driven attribution reported in [23]. Therefore we read absolute window shares with caution and compare classes (Section 4.9).
+The attribution is the input value multiplied by a path-averaged gradient. In z-score space $x_{\ell,t}$ is the deviation from the lead mean, and the QRS complex holds the largest deviations. Unless $\bar g$ is systematically smaller at QRS samples, attribution mass follows amplitude. When path-averaged gradients have comparable magnitudes, smaller input deviations yield smaller attribution magnitudes. Low-amplitude regions such as the PR and ST segments, whose clinical meaning lies in small deviations from the isoelectric line, therefore tend to receive little attribution. This is not a flaw of the implementation. It is the expected behaviour of the method, and it matches the amplitude-driven attribution reported in [23]. Therefore we read absolute window shares with caution and compare classes (Section 4.10).
 
 ### 3.6 The attribution atlas (stage 10)
 
@@ -172,6 +172,12 @@ where $\bar s_{p,w}$ and $\bar\tau_{p,w}$ are patient means. $E_w > 1$ means tha
 Each stage records and checks fingerprints of its inputs: the checkpoint SHA256, the data-configuration hash, the SHA256 of the processed arrays against the preparation manifest, the attribution index and its seed, and the thresholds and prediction files. Stage 10 also checks that the two published probability files agree within 10⁻⁴; the maximum difference on this run was 0.0. The published probabilities were computed on an RTX 3090 with PyTorch's default TF32 convolution arithmetic, which differs from full float32 by at most 3.6 × 10⁻⁴ on this run. Stage 11 therefore computes in float32 (TF32 off) and requires each recomputed probability to match the published one within 10⁻³. The check is meant to catch a different model or input, not arithmetic rounding. Each stage deletes its old completion marker before it computes, and writes the new marker last. A failed run therefore never leaves outputs that look current. All results come from one training run (seed 42).
 
 Stage 12 recomputes IG on CUDA in float32 with TF32 and autocast off and checks four quantities before replacing outputs: the SHA256 digest of all stored stage 07 attribution files against the stage 10 fingerprint, the sidecar IG settings against the stage 10 provenance, the trained probabilities against the published values (tolerance 10⁻³, maximum difference 3.6 × 10⁻⁴), and the per-pair IG shares from stored maps against the stage 10 pairs CSV (maximum difference 0.0). After computing enrichment, it also checks that the trained means match stage 10 within 10⁻⁹.
+
+### 3.9 Noise robustness (stage 13)
+
+We added sinusoidal baseline wander, Gaussian static or Gaussian bursts at 24, 18, 12, 6 and 0 dB to test ECGs in mV before z-scoring with training statistics. SNR expresses the mean per-lead signal variance divided by noise power in decibels. For bursts, noise power was measured inside the bursts. We omitted powerline interference because 50 Hz is the Nyquist frequency at 100 Hz. For dropout we set 1, 3 or 6 random leads to 0 mV without recomputing derived leads. Record-specific random streams paired realizations across levels within each noise kind. These synthetic perturbations stress-test the model without simulating clinical recording noise or PTB-XL annotator labels.
+
+We measured changes in macro AUROC and F1, the decision flip rate at stage 06 thresholds and mean absolute probability change, with 95% percentile intervals from 1,000 paired patient bootstrap draws. We reused 40 clean true-positive ECG–class pairs per class across conditions (one ECG per patient within class). IG used a zero baseline, 50 steps, internal batches of 64 and seed 42. We compared clean and noisy maps by Spearman correlation of sample magnitudes (ρ<sub>abs</sub>) and lead-by-window shares (ρ<sub>cell</sub>), changes in positive QRS/ST shares and burst enrichment. Separately, we compared clean macro AUROC descriptively by PTB-XL annotator noise label.
 
 ---
 
@@ -429,7 +435,58 @@ QRS enrichment did not change monotonically (Table 12). Across classes it ranged
 
 NORM T enrichment and selected ST enrichment contrasts were larger with trained weights (Table 11). For NORM, T enrichment was 1.20 [1.18, 1.22] with trained weights, 0.90 at the stem and 1.02 with amplitude alone. Stage 11 also confirmed T-wave evidence for NORM. T enrichment for MI and CD was 0.48 and 0.49 with trained weights, compared with 0.74 and 0.82 at the stem. NORM ST enrichment was 0.42 with trained weights, 0.58 at the stem and 0.70 with amplitude alone. For STTC, CD and HYP, the ST enrichment ratio to NORM (ratio of enrichment means) was 1.90-2.21 with trained weights, 1.29-1.34 at the stem and 1.21-1.24 with amplitude alone.
 
-### 4.9 Analysis
+### 4.9 Noise robustness (RQ3, stage 13)
+
+On the clean test fold, macro AUROC was 0.925 and macro F1 was 0.741, matching the reported scores. Recomputed probabilities differed from stage 05 by at most 0.000521, within the 0.001 tolerance. From 24 down to 12 dB, the absolute change in macro AUROC was at most 0.004 for all three additive noise kinds. At 0 dB, macro AUROC changed by −0.056 with static, −0.014 with baseline wander and −0.003 with bursts (Table 14). The 0 dB burst level applies inside the bursts. They occupied a mean fraction of 0.170 of samples, giving a mean whole-record SNR of 7.8 dB.
+
+Dropping 1, 3 and 6 leads changed macro AUROC by −0.007, −0.039 and −0.123, respectively. With 6 leads dropped, macro F1 fell further (−0.258). F1 scores decisions at the fixed stage 06 thresholds, while AUROC measures ranking. The fraction of ECG–class decisions that changed from clean increased with noise severity, reaching 0.156 with static at 0 dB and 0.229 with 6 leads dropped.
+
+**Table 14.** Test-fold performance. Δ is the perturbed value minus the clean value. Brackets give paired patient bootstrap 95% confidence intervals.
+
+| Condition | Macro AUROC [CI] | Δ macro AUROC [CI] | Macro F1 | Δ macro F1 [CI] | Flip rate |
+| --- | --- | --- | --- | --- | --- |
+| Clean | 0.925 [0.918, 0.932] | 0.000 [0.000, 0.000] | 0.741 | 0.000 [0.000, 0.000] | 0.000 |
+| Baseline wander 12 dB | 0.925 [0.917, 0.931] | −0.001 [−0.001, 0.000] | 0.740 | 0.000 [−0.005, 0.004] | 0.011 |
+| Baseline wander 6 dB | 0.922 [0.914, 0.929] | −0.004 [−0.005, −0.002] | 0.730 | −0.011 [−0.018, −0.004] | 0.031 |
+| Baseline wander 0 dB | 0.911 [0.903, 0.919] | −0.014 [−0.017, −0.011] | 0.708 | −0.032 [−0.042, −0.023] | 0.062 |
+| Static 12 dB | 0.922 [0.914, 0.929] | −0.004 [−0.005, −0.002] | 0.734 | −0.007 [−0.013, −0.001] | 0.026 |
+| Static 6 dB | 0.911 [0.902, 0.918] | −0.015 [−0.018, −0.011] | 0.701 | −0.040 [−0.050, −0.029] | 0.069 |
+| Static 0 dB | 0.870 [0.859, 0.880] | −0.056 [−0.064, −0.048] | 0.608 | −0.133 [−0.150, −0.117] | 0.156 |
+| Burst 12 dB | 0.925 [0.917, 0.931] | −0.001 [−0.001, 0.000] | 0.739 | −0.001 [−0.005, 0.002] | 0.008 |
+| Burst 6 dB | 0.924 [0.916, 0.930] | −0.002 [−0.002, −0.001] | 0.736 | −0.005 [−0.008, 0.000] | 0.013 |
+| Burst 0 dB | 0.922 [0.914, 0.929] | −0.003 [−0.004, −0.002] | 0.736 | −0.005 [−0.011, 0.001] | 0.022 |
+| Drop 1 lead | 0.919 [0.911, 0.926] | −0.007 [−0.010, −0.004] | 0.725 | −0.016 [−0.025, −0.006] | 0.039 |
+| Drop 3 leads | 0.886 [0.877, 0.895] | −0.039 [−0.045, −0.033] | 0.659 | −0.081 [−0.097, −0.064] | 0.100 |
+| Drop 6 leads | 0.802 [0.790, 0.814] | −0.123 [−0.134, −0.112] | 0.483 | −0.258 [−0.278, −0.237] | 0.229 |
+
+Across 200 clean true-positive ECG–class pairs (40 per class), sample-level IG rankings changed even when classification performance changed little (Table 15). With static at 12 dB, macro AUROC changed by −0.004. Across classes, median clean-to-noisy Spearman correlation ranged from 0.48 to 0.56 for sample IG magnitudes (ρ<sub>abs</sub>) and from 0.95 to 0.97 for positive IG shares in lead-by-window cells aligned to the R peak (ρ<sub>cell</sub>). With static at 0 dB, the corresponding ranges were 0.17 to 0.24 and 0.70 to 0.80. The median change in the QRS share of positive IG ranged from −0.20 to −0.10. With 6 leads dropped, median ρ<sub>cell</sub> fell to 0.28 to 0.38.
+
+With burst noise at 0 dB, positive IG concentrated in the burst samples. Burst enrichment divides the share of positive IG inside the bursts by the fraction of samples they occupy. Using identical masks, class medians ranged from 1.33 to 1.57 on noisy maps and from 0.95 to 1.02 on clean maps. Figure 7 shows performance and IG stability across noise levels.
+
+**Table 15.** Test-fold IG stability. Entries span the lowest to highest class median (40 pairs per class). Δ QRS share is the noisy share minus the clean share.
+
+| Condition | ρ<sub>abs</sub> | ρ<sub>cell</sub> | Δ QRS share | Burst enrichment (clean) | Burst enrichment (noisy) |
+| --- | --- | --- | --- | --- | --- |
+| Baseline wander 12 dB | 0.65 to 0.72 | 0.94 to 0.97 | −0.03 to −0.02 | — | — |
+| Baseline wander 6 dB | 0.46 to 0.55 | 0.83 to 0.91 | −0.08 to −0.06 | — | — |
+| Baseline wander 0 dB | 0.30 to 0.41 | 0.68 to 0.82 | −0.16 to −0.10 | — | — |
+| Static 12 dB | 0.48 to 0.56 | 0.95 to 0.97 | −0.04 to −0.03 | — | — |
+| Static 6 dB | 0.31 to 0.39 | 0.84 to 0.91 | −0.10 to −0.08 | — | — |
+| Static 0 dB | 0.17 to 0.24 | 0.70 to 0.80 | −0.20 to −0.10 | — | — |
+| Burst 12 dB | 0.89 to 0.91 | 0.99 to 1.00 | −0.01 to 0.00 | 0.95 to 1.02 | 1.02 to 1.15 |
+| Burst 6 dB | 0.85 to 0.88 | 0.98 to 0.99 | −0.02 to −0.01 | 0.95 to 1.02 | 1.14 to 1.31 |
+| Burst 0 dB | 0.80 to 0.84 | 0.95 to 0.97 | −0.04 to −0.03 | 0.95 to 1.02 | 1.33 to 1.57 |
+| Drop 1 lead | 0.71 to 0.75 | 0.83 to 0.85 | 0.00 to 0.01 | — | — |
+| Drop 3 leads | 0.47 to 0.49 | 0.53 to 0.59 | −0.03 to 0.02 | — | — |
+| Drop 6 leads | 0.23 to 0.29 | 0.28 to 0.38 | −0.04 to 0.03 | — | — |
+
+![Figure 7](figures/results/test_robustness.png)
+
+*Figure 7. Test fold. The panels show macro AUROC against SNR for the three additive noise kinds, macro AUROC against the number of dropped leads, decision flip rate by condition and median Spearman correlation of IG magnitudes by class and condition.*
+
+On ECGs without added noise, macro AUROC was 0.921 for the 513 ECGs with any PTB-XL annotator noise label and 0.927 for the 1,645 with none. The difference was −0.006 [−0.025, 0.011]. Relative to the unlabelled group, differences were −0.001 [−0.022, 0.021] for baseline drift, −0.008 [−0.034, 0.013] for static noise and −0.025 [−0.105, 0.031] for burst noise. Every difference interval included 0. Only 2 ECGs carried the `electrodes_problems` label, so this group was unevaluated. These annotator labels are distinct from stage 02 QC flags. One ECG can carry several labels, so the single-label groups overlap, but each is compared with the same group of ECGs without a label. The groups differ in case mix, so the comparisons are descriptive.
+
+### 4.10 Analysis
 
 **(a) QRS reliance and the size of its IG share.** The QRS window is enriched in every class, including NORM (2.7-4.0). Zero-baseline IG gives more weight to high-amplitude samples (Section 3.5), as Gumpfer et al. [23] observed for gradient methods on PTB-XL. Stage 11 confirms that the classifier relies on QRS even when the test uses no gradients. A fully random network gave QRS enrichment of 2.99-3.22 and amplitude alone gave 2.46-2.83 (Section 4.8), so an absolute value near 3 is insufficient evidence of learning. The trained point estimate exceeded the random network's for MI and CD, was close for NORM and was lower for STTC and HYP. Neither control isolates amplitude from architecture or quantifies how much amplitude inflates the trained QRS share.
 
@@ -448,11 +505,13 @@ NORM T enrichment and selected ST enrichment contrasts were larger with trained 
 
 **(f) Reading negative excess.** A circular shift can place a short control mask on another wave, including QRS. Negative excess means that masking the target reduced the logit less than placing the same mask elsewhere in the cycle on average. It does not establish that the wave harms the class prediction. Occluded inputs are out of distribution. Both fills identified the same positive windows within each class and ranked QRS first by excess per unit time in every class. This agreement reduces, but cannot eliminate, concern about the fill.
 
+**(g) Noise and the scale of evidence.** For RQ3, static at 12 dB preserved the ranking of lead-by-window shares more closely than the ranking of individual samples. At 0 dB, bursts drew positive IG into the affected samples. Reports should therefore cite evidence aggregated over windows and confirmed by occlusion. A single heatmap peak can move with the noise.
+
 ---
 
 ## 5. Conclusion
 
-A standard ResNet1D reached benchmark-level performance on PTB-XL (test macro AUROC 0.925). A patient-weighted audit of its Integrated Gradients attributions on the full validation fold yielded five findings. (1) Local IG evidence is faithful in a weak sense, since the output drop from occluding the top window was 2.3 times as large as the control drop. (2) Every class concentrates attribution on QRS, where zero-baseline IG favours high-amplitude samples. (3) Contrasts between classes reproduce the Sokolow-Lyon leads for hypertrophy and the V1 and inferior-lead pattern of conduction disturbance. (4) Gradient-free occlusion confirmed QRS reliance in every class and T-wave evidence for NORM alone. For STTC, masking ST or T reduced the logit less than the time-matched controls did, leaving QRS as the main source of evidence. (5) Strong QRS enrichment also arose in the fully random network and with amplitude alone. NORM T enrichment and the ST enrichment ratios of STTC, CD and HYP to NORM were larger with trained weights than in either control. Attribution maps are therefore usable as *hypotheses* about model behaviour, and become *evidence* only after contrastive aggregation and perturbation tests.
+A standard ResNet1D reached benchmark-level performance on PTB-XL (test macro AUROC 0.925). A patient-weighted audit of its Integrated Gradients attributions on the full validation fold yielded five findings. (1) Local IG evidence is faithful in a weak sense, since the output drop from occluding the top window was 2.3 times as large as the control drop. (2) Every class concentrates attribution on QRS, where zero-baseline IG favours high-amplitude samples. (3) Contrasts between classes reproduce the Sokolow-Lyon leads for hypertrophy and the V1 and inferior-lead pattern of conduction disturbance. (4) Gradient-free occlusion confirmed QRS reliance in every class and T-wave evidence for NORM alone. For STTC, masking ST or T reduced the logit less than the time-matched controls did, leaving QRS as the main source of evidence. (5) Strong QRS enrichment also arose in the fully random network and with amplitude alone. NORM T enrichment and the ST enrichment ratios of STTC, CD and HYP to NORM were larger with trained weights than in either control. Attribution maps are therefore usable as *hypotheses* about model behaviour, and become *evidence* only after contrastive aggregation and perturbation tests. Under static noise at 12 dB, lead-by-window IG shares retained their ranking more closely than individual IG magnitudes.
 
 ### Limitations
 
@@ -464,7 +523,7 @@ A standard ResNet1D reached benchmark-level performance on PTB-XL (test macro AU
 - **No HF labels.** PTB-XL has no HF or ejection-fraction labels. The link to HF is indirect.
 - **Occlusion.** Masked inputs are out of distribution, and circularly shifted controls can overlap another wave, including QRS. Logit drops are not calibrated across classes.
 - **Parameter randomization.** We ran one seeded cascade, with no independent layer resets or repeated cascades. The intervals describe each reference separately.
-- **Pending tests.** Only noise robustness remains to be tested.
+- **Noise robustness.** We tested synthetic perturbations with one seed per level. Powerline interference and recordings of muscle noise or electrode motion remain untested. IG stability covers 40 clean true-positive pairs per class. Comparisons by PTB-XL annotator noise label are descriptive.
 
 ---
 
@@ -473,12 +532,12 @@ A standard ResNet1D reached benchmark-level performance on PTB-XL (test macro AU
 1. **Extend the parameter-randomization check.**
    - The cumulative cascade [19] and the model-free amplitude reference ($|x|$) are complete (Section 4.8).
    - Repeat the cascade with other seeds, randomize layers independently and run the same check with other IG baselines.
-2. **Robustness (proposal direction 2).** Add controlled baseline wander, powerline, muscle and electrode-motion noise at calibrated SNRs. Measure the change in performance, prediction stability and attribution stability, and use the PTB-XL quality annotations.
+2. **Robustness (proposal direction 2).** Test recorded noise, including muscle and electrode-motion recordings from the MIT-BIH Noise Stress Test Database. Evaluate powerline interference on ECGs sampled at 500 Hz and compare training with and without noise augmentation.
 3. **Better baselines and windows.** Compare the zero baseline with a shift-invariant baseline [36], blurred or median-beat baselines and expected gradients. Replace fixed windows with a delineator validated on LUDB [42].
 4. **Statistics.** Five or more seeds, bootstrap intervals for the metrics and DeLong tests between models. Test the classifier on 500 Hz data and on external cohorts (for example the Ningbo/Chapman data).
 5. **Toward heart failure.** Fine-tune or probe the encoder on datasets with echocardiography labels, such as the released EchoNext data [3] or MIMIC-IV-ECG linked to echocardiography reports. Report LVEF ≤ 40% detection, and test whether the contrastive atlas transfers (for example MI and HYP evidence as HF substrates).
 6. **Evidence-grounded report generation.** Generate reports from structured, verified evidence rather than raw heatmaps. Each candidate statement (lead, window, direction, contrast to NORM) carries its enrichment, its bootstrap interval and its stage 11 occlusion result. Only statements that pass the thresholds go into the template or language model. Evaluate the reports for both clinical correctness and faithfulness, in the spirit of GEM [17], and add a perturbation check of the cited evidence.
-7. **Interactive application.** The Streamlit viewer (proposal deliverable 4) will show the ECG, the predictions, the heatmap and the class's atlas contrast side by side.
+7. **Interactive application.** The Streamlit viewer (proposal deliverable 4) shows the selected ECG, class probabilities and thresholds, an optional class IG overlay and available cohort evidence for each window, including occlusion results. A reader study could test whether users distinguish individual heatmap peaks from windows confirmed by occlusion.
 
 ---
 
