@@ -1,10 +1,10 @@
 # Where Does a 12-Lead ECG Classifier Look? A Patient-Weighted Attribution Atlas and Faithfulness Audit of Integrated Gradients on PTB-XL
 
-**Working paper, version of 2026-12-01.** Project: *Explainable ECG-Based Heart Failure Prediction with Evidence-Grounded Report Generation*. Code: branch `develop`, commits `39b96a809` (stages 00-09), `48d122dca` (stage 10), `6793ad9d6` (stage 11), `d9e44162f` (stage 12) and `775de529d` (stage 13). Run: `ptbxl_raw_v1`, checkpoint SHA256 `b7489d1b…1f86`.
+**Working paper, version of 2026-12-02.** Project: *Explainable ECG-Based Heart Failure Prediction with Evidence-Grounded Report Generation*. Code: branch `develop`, commits `39b96a809` (stages 00-09), `48d122dca` (stage 10), `6793ad9d6` (stage 11), `d9e44162f` (stage 12) and `775de529d` (stage 13). Run: `ptbxl_raw_v1`, checkpoint SHA256 `b7489d1b…1f86`.
 
 Vietnamese version: [PAPER.vi.md](PAPER.vi.md).
 
-> **Status of the results.** Sections 4.1-4.8 report completed runs of stages 05-12 on the full PTB-XL dataset. No number in this paper is a projection.
+> **Status of the results.** Sections 4.2-4.9 report completed runs of stages 05-12 on the full PTB-XL dataset. No number in this paper is a projection.
 
 ---
 
@@ -47,10 +47,10 @@ This paper audits IG for a standard 12-lead classifier on *the full validation f
 **Contributions.**
 
 1. **A reproducible, provenance-checked pipeline** (stages 00-12). Each stage checks the hashes of its inputs (checkpoint, thresholds, predictions, processed arrays, attribution index) and publishes a completion marker last, so results from different runs cannot be mixed silently (Section 3.8).
-2. **A patient-weighted attribution atlas** of all 2,146 validation ECGs (10,730 attribution maps). It partitions positive IG by lead and fixed R-relative window, reports *enrichment* (attribution share ÷ time share) with patient-level bootstrap intervals, and averages beats around the R peak (Sections 3.6 and 4.5).
-3. **Faithfulness tests.** Local occlusion shows that IG is faithful in a weak sense (Section 4.6, Table 7). A gradient-free test occludes each window across all beats using two fills and time-matched circular-shift controls (Sections 3.7 and 4.7).
-4. **Amplitude coupling and parameter randomization.** A short derivation shows why zero-baseline IG favours high-amplitude samples, which can inflate the QRS share in every class (Section 3.5). We tested how sample ranks, lead-by-window ranks and window enrichment changed under cascading parameter randomization and compared them with amplitude alone (Sections 3.7 and 4.8).
-5. **Contrastive reading of the atlas.** The class-specific information is in the contrasts between classes, not in the absolute window shares. These contrasts match known ECG criteria for HYP and CD, partly match for MI and are weak for STTC (Section 4.10).
+2. **A patient-weighted attribution atlas** of all 2,146 validation ECGs (10,730 attribution maps). It partitions positive IG by lead and fixed R-relative window, reports *enrichment* (attribution share ÷ time share) with patient-level bootstrap intervals, and averages beats around the R peak (Sections 3.6 and 4.6).
+3. **Faithfulness tests.** Local occlusion shows that IG is faithful in a weak sense (Section 4.7, Table 13). A gradient-free test occludes each window across all beats using two fills and time-matched circular-shift controls (Sections 3.7 and 4.8).
+4. **Amplitude coupling and parameter randomization.** A short derivation shows why zero-baseline IG favours high-amplitude samples, which can inflate the QRS share in every class (Section 3.5). We tested how sample ranks, lead-by-window ranks and window enrichment changed under cascading parameter randomization and compared them with amplitude alone (Sections 3.7 and 4.9).
+5. **Contrastive reading of the atlas.** The class-specific information is in the contrasts between classes, not in the absolute window shares. These contrasts match known ECG criteria for HYP and CD, partly match for MI and are weak for STTC (Section 4.11).
 
 PTB-XL has no HF or ejection-fraction labels, so this paper does not predict HF. MI and left ventricular hypertrophy are two of the most common substrates of HF [1]. The explanation and verification tools here are the base for the HF and report-generation stages planned in Section 6.
 
@@ -88,9 +88,25 @@ AI-ECG detects reduced ejection fraction [2] and, with large paired echocardiogr
 
 ## 3. Methodology
 
+Stages 00–04 prepare the metadata, audit waveforms and verify the split arrays. Stages 05–06 train and evaluate the classifier. Stages 07–09 compute explanations, test them locally and examine prediction errors. Stages 10–13 build the attribution atlas and audit faithfulness and noise robustness. The Streamlit viewer displays individual ECGs alongside class-level evidence.
+
+![Figure 1](figures/paper/pipeline.png)
+
+*Figure 1. Pipeline from all 21,799 source ECGs to the viewer. Solid arrows show selected file dependencies. The dashed arrow marks run order.*
+
 ### 3.1 Data
 
-We used PTB-XL 1.0.3 [6] at 100 Hz. Each record is a 10 s, 12-lead ECG (leads I, II, III, aVR, aVL, aVF, V1-V6), stored as a 12 × 1,000 array. Labels are the five diagnostic superclasses NORM, MI, STTC, CD and HYP, derived from `scp_codes` and `scp_statements.csv`. A record can have several labels (Table 1 gives positive counts by superclass and split). We counted a superclass as positive even when the SCP likelihood was 0 (decision D1). We excluded the 411 records without a diagnostic superclass (decision D2). The split follows the recommended patient-level folds: folds 1-8 for training (17,084 ECGs), fold 9 for validation (2,146) and fold 10 for testing (2,158). No patient appears in two splits.
+#### 3.1.1 Source and variables
+
+We used PTB-XL 1.0.3 [6] at 100 Hz. Each record is a 10 s, 12-lead ECG (leads I, II, III, aVR, aVL, aVF, V1-V6), stored as a 12 × 1,000 array.
+
+PhysioNet distributes the same recordings at 100 Hz and 500 Hz. The release contains 21,799 ECGs from 18,869 patients. Each row of `ptbxl_database.csv` links a recording to its patient, demographics, height and weight, annotated codes, acquisition notes, assigned fold and waveform paths. The code catalogue `scp_statements.csv` gives each code's meaning and diagnostic group.
+
+Height and weight are often missing. Age 300 masks ages over 89. The quality fields contain free text, and a blank field means that no issue was recorded. Diagnostic codes capture annotations in the source reports and do not establish confirmed diagnoses. Appendix G defines the fields used in this study.
+
+#### 3.1.2 Labelling and cleaning decisions
+
+Labels are the five diagnostic superclasses NORM, MI, STTC, CD and HYP, derived from `scp_codes` and `scp_statements.csv`. A record can have several labels (Table 1 gives positive counts by superclass and split). We counted a superclass as positive even when the SCP likelihood was 0 (decision D1). We excluded the 411 records without a diagnostic superclass (decision D2).
 
 **Table 1.** Positive ECGs by diagnostic superclass and split.
 
@@ -102,11 +118,37 @@ We used PTB-XL 1.0.3 [6] at 100 Hz. Each record is a 10 s, 12-lead ECG (leads I,
 | CD | 4,898 | 495 | 496 |
 | HYP | 2,649 | 268 | 262 |
 
+**Table 2.** Rules for assigning targets, retaining ECGs and preparing model inputs.
+
+| Decision | Rule | Effect |
+| --- | --- | --- |
+| D1 | A diagnostic code makes its superclass positive even at likelihood 0, which means the report supplies no likelihood estimate. For comparison with the earlier analysis, D1 also tallies positives at likelihood ≥ 30. | Table 1 gives the positive counts. The change attributable to this rule was not counted. |
+| D2 | Keep every source ID in the metadata for traceability. Mark records without a diagnostic superclass with `included=False` and `exclusion_reason=no_superclass`. | 411 ECGs excluded from modelling. |
+| D3 | Use unfiltered mV signals for benchmark comparability and to preserve acquisition noise. For comparison, apply a zero-phase Butterworth band-pass filter of order 3 at 0.5–40 Hz to a separate copy. | Not counted. |
+| D4 | Exclude unreadable waveforms, header violations and nonfinite samples. Flag flat leads, extreme amplitudes, plateaus, clipping and high variance to retain unusual waveforms for study. | No ECG removed for these flags alone. |
+| D5 | Fit a separate per-lead z-score for each signal variant on training data. Reuse it on every split to prevent leakage. | Not counted. |
+
+#### 3.1.3 Splits and leakage control
+
+Before exclusion, training comprised 17,418 ECGs from 15,023 patients, validation 2,183 ECGs from 1,942 patients, and test 2,198 ECGs from 1,904 patients.
+
+The split follows the recommended patient-level folds: folds 1-8 for training (17,084 ECGs), fold 9 for validation (2,146) and fold 10 for testing (2,158). No patient appears in two splits.
+
+We used the training means and standard deviations for each lead when normalizing validation and test ECGs.
+
+![Figure 2](figures/paper/data_flow.png)
+
+*Figure 2. Patient-level folds for all 21,799 ECGs. Removing records without a diagnostic superclass leaves 21,388 ECGs across training, validation and test.*
+
 ### 3.2 Preprocessing and model
 
 The input is the unfiltered signal in mV, z-scored per lead with the mean and standard deviation of the training fold. In z-score space, 0 equals the training mean of each lead.
 
 The ResNet1D [27] has a stem (convolution with kernel 7 and stride 2, batch normalization, ReLU, max pooling), four residual stages of two basic blocks with 64, 128, 256 and 512 channels (each new stage halves the time axis), global average pooling, dropout 0.2 and a linear layer with five logits. It has 3,851,397 parameters.
+
+![Figure 3](figures/paper/resnet1d.png)
+
+*Figure 3. ResNet1D for the 21,388 included ECGs. The diagram follows a single standardized waveform through the residual stages, temporal pooling and linear layer to its superclass logits.*
 
 ### 3.3 Training, thresholds and metrics
 
@@ -133,11 +175,11 @@ $$
 A_{\ell,t} = x_{\ell,t} \cdot \bar g_{\ell,t}, \qquad \bar g_{\ell,t} = \int_0^1 \partial_{\ell,t} f_c(\alpha x)\, d\alpha .
 $$
 
-The attribution is the input value multiplied by a path-averaged gradient. In z-score space $x_{\ell,t}$ is the deviation from the lead mean, and the QRS complex holds the largest deviations. Unless $\bar g$ is systematically smaller at QRS samples, attribution mass follows amplitude. When path-averaged gradients have comparable magnitudes, smaller input deviations yield smaller attribution magnitudes. Low-amplitude regions such as the PR and ST segments, whose clinical meaning lies in small deviations from the isoelectric line, therefore tend to receive little attribution. This is not a flaw of the implementation. It is the expected behaviour of the method, and it matches the amplitude-driven attribution reported in [23]. Therefore we read absolute window shares with caution and compare classes (Section 4.10).
+The attribution is the input value multiplied by a path-averaged gradient. In z-score space $x_{\ell,t}$ is the deviation from the lead mean, and the QRS complex holds the largest deviations. Unless $\bar g$ is systematically smaller at QRS samples, attribution mass follows amplitude. When path-averaged gradients have comparable magnitudes, smaller input deviations yield smaller attribution magnitudes. Low-amplitude regions such as the PR and ST segments, whose clinical meaning lies in small deviations from the isoelectric line, therefore tend to receive little attribution. This is not a flaw of the implementation. It is the expected behaviour of the method, and it matches the amplitude-driven attribution reported in [23]. Therefore we read absolute window shares with caution and compare classes (Section 4.11).
 
 ### 3.6 The attribution atlas (stage 10)
 
-**Cohorts.** A (ECG, class) pair is *predicted* when the class probability reaches its validation threshold, and *true positive* when, in addition, the label is 1 (Table F1). All atlas figures (Figures 3 and 4) use the true-positive cohort.
+**Cohorts.** A (ECG, class) pair is *predicted* when the class probability reaches its validation threshold, and *true positive* when, in addition, the label is 1 (Table F1). All atlas figures (Figures 10 and 11) use the true-positive cohort.
 
 **R peaks and windows.** We detected R peaks on the envelope $e_t = \sum_\ell |x_{\ell,t} - \operatorname{median}(x_\ell)|$ with `scipy.signal.find_peaks`, a minimum distance of 0.3 s and a prominence of $0.35\,(P_{99}(e) - \operatorname{median}(e))$. Around each peak, fixed half-open windows (in ms) are P [−250, −120), PR [−120, −50), QRS [−50, 60), ST [60, 180) and T [180, 400). Where beats overlap, the priority is QRS > ST > PR > T > P. All remaining samples are "other". These windows approximate the cardiac phases. They are not a delineation of individual waves.
 
@@ -161,6 +203,12 @@ where $\bar s_{p,w}$ and $\bar\tau_{p,w}$ are patient means. $E_w > 1$ means tha
 
 ### 3.7 Faithfulness tests
 
+Figure 4 shows how the validation atlas and its faithfulness tests relate to the noise audit on the test fold.
+
+![Figure 4](figures/paper/xai_audit.png)
+
+*Figure 4. Validation ECGs supply the class-specific IG maps, patient-weighted atlas and faithfulness tests. The dashed branch marks the test-fold audit of synthetic noise and lead loss.*
+
 **Stage 08: local window occlusion (completed).** From the predicted pairs of the validation fold we sampled 100 pairs. In each, we found the 0.5 s window (50 samples, step 25) with the largest positive attribution summed over all leads, and drew a random non-overlapping control window of the same size. Each window was set to 0 (the training mean) on all 12 leads. A one-sided Wilcoxon signed-rank test [39] compared the per-patient mean of (drop in the high window − drop in the control window) against zero.
 
 **Stage 11: window-level occlusion with time-matched controls.** For every true-positive pair with at least 3 detected beats and finite IG shares, every R-relative window $w$ is occluded *in all beats and all leads at once*. Two fills are used, because each creates a different kind of out-of-distribution input: *zero* (the training mean) and *linear interpolation* across each masked run, which removes the waveform shape but keeps baseline continuity. The effect is the logit drop $\Delta_w = f_c(x) - f_c(\tilde x_w)$. We use logits rather than probabilities, because true-positive probabilities near 1 saturate. Each window gets five *time-matched controls*: the same mask circularly shifted by a random offset, so it has exactly the same number and length of masked segments at other phases of the cycle. The excess drop $\Delta_w - \bar\Delta_w^{\text{ctrl}}$ and its time-normalized form, divided by $\tau_w$, are compared with IG enrichment. We report patient-weighted means, patient bootstrap intervals and one-sided Wilcoxon tests with Holm correction [40] over the family of 60 window × class × fill tests. The test also measures rank agreement (Spearman ρ, per pair) between IG window shares and occlusion drops, and between IG lead shares and single-lead occlusion drops. For the lead comparison, we occlude each lead alone over the whole recording and use its raw logit drop. We recompute the original probability in float32 and check it against the published value (Section 3.8).
@@ -183,13 +231,111 @@ We measured changes in macro AUROC and F1, the decision flip rate at stage 06 th
 
 ## 4. Results
 
-### 4.1 Training
+### 4.1 Exploratory data analysis
+
+#### 4.1.1 Label distribution and imbalance
+
+Of the 21,799 source ECGs, 21,388 carry a diagnostic superclass. The metadata EDA counted a class whenever its diagnostic code was present, regardless of likelihood. The exploratory notebook excluded ECGs with invalid weight measurements and counted up to 4 fewer ECGs per class than Table 1 (9,510 versus 9,514 for NORM). NORM is the most frequent label and HYP the rarest across all splits.
+
+![Figure 5](eda/figures/metadata_eda/superclass_distribution.png)
+
+*Figure 5. ECGs per diagnostic superclass among the 21,380 labelled recordings retained by `notebooks/01_metadata_eda_v2.ipynb`. An ECG can contribute to several bars.*
+
+**What this means for the model.** Macro AUROC gives each class equal weight, and validation sets a separate decision threshold for each class.
+
+#### 4.1.2 Multi-label structure and co-occurrence
+
+Most labelled ECGs carry one or two superclasses (Figure 6).
+
+![Figure 6](eda/figures/metadata_eda/superclass_multilabel_bar.png)
+
+*Figure 6. Diagnostic superclass labels per ECG across the 21,791 records counted by `notebooks/03_data_analyst.ipynb`. The zero bar contains the 411 ECGs without a diagnostic superclass.*
+
+**Table 3.** ECG counts by number of superclass labels in Figure 6.
+
+| Superclass labels per ECG | ECGs |
+| ---: | ---: |
+| 0 | 411 |
+| 1 | 16,237 |
+| 2 | 4,068 |
+| 3 | 918 |
+| 4 | 157 |
+| 5 | 0 |
+| **Total** | **21,791** |
+
+The notebook covers 21,791 of the 21,799 source records, including 21,380 labelled ECGs. The cleaning step in `notebooks/01_metadata_eda_v2.ipynb` removes eight labelled ECGs with invalid weight measurements, which matches this gap. `notebooks/03_data_analyst.ipynb` does not record the removal itself.
+
+Table 4 reads each pair from left to right. Among ECGs labelled HYP, 57% also carry STTC. The reverse percentage is lower because STTC has more ECGs. Hypertrophy can alter repolarization and produce ST/T changes. Infarction can also affect the conduction system, a possible explanation for the overlap between MI and CD.
+
+**Table 4.** Conditional co-occurrence among labelled ECGs. Each percentage uses ECGs with the first label as its denominator.
+
+| First label | Also carries | Percentage |
+| --- | --- | ---: |
+| HYP | STTC | 57% |
+| CD | MI | 36.6% |
+| MI | CD | 32.8% |
+| HYP | MI | 30.9% |
+| STTC | HYP | 28.8% |
+
+**What this means for the model.** A sigmoid for each superclass and binary cross-entropy (BCE) allow several positive predictions per ECG. The atlas compares each class with NORM, with overlap between cohorts possible.
+
+#### 4.1.3 Patients and repeated recordings
+
+**Table 5.** Recording frequency among the 18,869 patients in the full release.
+
+| Recordings per patient | Patients |
+| --- | ---: |
+| One | 16,758 |
+| Several | 2,111 |
+
+The maximum was 10 ECGs for one patient. Counting each ECG equally gives patients with repeated recordings more influence.
+
+**What this means for the model.** We keep each patient in one split and average within patient before estimating class-level atlas values.
+
+#### 4.1.4 Demographics and missing data
+
+Before exclusion, median recorded ages were 61, 62 and 63 years in training, validation and test, respectively, with the privacy code 300 set aside. Male patients accounted for 52.18%, 51.90% and 51.50% of ECGs in the same splits. Among labelled records, abnormal superclasses generally occurred more often in older age groups (Figure 7). The metadata EDA reported higher MI and CD rates in females, without adjustment for age. Across all 21,799 ECGs, 68.01% lacked height and 56.78% lacked weight.
+
+![Figure 7](eda/figures/metadata_eda/superclass_age_group.png)
+
+*Figure 7. Percentage of ECGs carrying each superclass within each age group at recording. The notebook `notebooks/03_data_analyst.ipynb` grouped the 21,380 labelled ECGs by age and used the ECG count in each group as its denominator.*
+
+**What this means for the model.** The classifier uses waveforms alone. We use age and sex to assess test AUROC by subgroup in Appendix D.
+
+#### 4.1.5 Signal quality annotations
+
+The four acquisition fields record baseline drift, static noise, burst noise and electrode problems. Table 6 counts nonempty notes in ECGs labelled NORM. A blank field leaves waveform quality uncertain. In the waveform audit, lead V5 of training ECG 12722 was flat throughout the recording.
+
+**Table 6.** Acquisition notes among all 9,514 ECGs labelled NORM.
+
+| Field | ECGs with a note / NORM ECGs | Percentage |
+| --- | ---: | ---: |
+| `baseline_drift` | 769/9,514 | 8.08% |
+| `static_noise` | 1,278/9,514 | 13.43% |
+
+**What this means for the model.** D3 and D4 retain readable, valid ECGs with noise or flat leads. Stage 13 tests how synthetic noise and lead loss affect predictions and IG.
+
+#### 4.1.6 Summary of findings and decisions
+
+**Table 7.** How the exploratory findings informed model design and evaluation.
+
+| EDA finding | Evidence | Decision in this study |
+| --- | --- | --- |
+| Superclass frequencies differ | NORM is most frequent and HYP rarest (Table 1). | Report macro AUROC and choose thresholds per class. |
+| Labels overlap | STTC often accompanies HYP (Table 4). | Train with BCE and compare atlas estimates with NORM. |
+| Some patients contribute several ECGs | Table 5 counts patients by recording frequency. | Split and weight atlas estimates by patient. |
+| Demographics vary and measurements are incomplete | Median age differs across splits. Height and weight are often missing. | Use waveform inputs and evaluate AUROC by age and sex. |
+| A normal label can coexist with an acquisition note | Table 6 counts drift and static noise notes within NORM. | Retain flagged ECGs and test noise robustness. |
+
+**What this means for the model.** Each prediction describes one ECG. Patient-level splitting and atlas weighting account for repeated recordings when we evaluate and explain those predictions.
+
+### 4.2 Training
 
 Training stopped after 22 epochs. The best validation macro AUROC (0.930) occurred at epoch 12, which became the checkpoint. After epoch 12 the training loss kept falling (0.223 → 0.073) while the validation loss rose (0.276 → 0.478). Early stopping and checkpoint selection contained this overfitting (Table A1). Training took 72 s on the RTX 3090.
 
-### 4.2 Classification performance (RQ1)
+### 4.3 Classification performance (RQ1)
 
-**Table 2.** Test fold (2,158 ECGs, used once). Thresholds were chosen on the validation fold. Hamming loss 0.121.
+**Table 8.** Test fold (2,158 ECGs, used once). Thresholds were chosen on the validation fold. Hamming loss 0.121.
 
 | Class | Threshold | AUROC | AUPRC | F1 | Precision | Recall | Positives |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -200,9 +346,9 @@ Training stopped after 22 epochs. The best validation macro AUROC (0.930) occurr
 | HYP | 0.20 | 0.905 | 0.669 | 0.602 | 0.570 | 0.637 | 262 |
 | **Macro** | | **0.925** | **0.820** | **0.741** | | |  |
 
-The validation macro AUROC was 0.930 and the test macro AUROC 0.925 (see Table 3 for the benchmark comparison), so checkpoint selection did not visibly overfit the validation fold in terms of discrimination (AUROC does not depend on the thresholds). The test metrics in Table 2 were recomputed independently from the saved predictions and matched exactly.
+The validation macro AUROC was 0.930 and the test macro AUROC 0.925 (see Table 9 for the benchmark comparison), so checkpoint selection did not visibly overfit the validation fold in terms of discrimination (AUROC does not depend on the thresholds). The test metrics in Table 8 were recomputed independently from the saved predictions and matched exactly.
 
-**Table 3.** Comparison with the PTB-XL benchmark [7] (super-diagnostic task, 100 Hz, test macro AUROC). The comparison is not controlled: training details, label handling and the number of runs differ.
+**Table 9.** Comparison with the PTB-XL benchmark [7] (super-diagnostic task, 100 Hz, test macro AUROC). The comparison is not controlled: training details, label handling and the number of runs differ.
 
 | Model | Macro AUROC |
 | --- | --- |
@@ -215,23 +361,23 @@ The validation macro AUROC was 0.930 and the test macro AUROC 0.925 (see Table 3
 
 HYP was the hardest class: the fewest positives, the lowest AUPRC (0.669) and the lowest threshold (0.20). The model over-predicted NORM (195 false positives vs 92 false negatives) and STTC (182 vs 95), and missed CD more often than it over-called it (140 false negatives vs 100 false positives). In total, 858 of the 2,158 test ECGs (39.8%) had at least one wrong label. MI was detected better in men than in women (F1 0.773 vs 0.704; subgroup AUROC in Table D1), and performance fell for MI, STTC and HYP in patients aged 80 or older. Several subgroup cells hold fewer than 40 positives, so these differences are not conclusive.
 
-### 4.3 Single-ECG heatmaps
+### 4.4 Single-ECG heatmaps
 
-Figure 1 shows a validation ECG predicted as MI (p = 0.994). Positive attribution follows the QRS complexes of every beat, most strongly in II, III, aVF and V1-V3. Figure 2 shows an ECG predicted as NORM (p = 0.999). There, IG gives some of its strongest attribution to a baseline jump in V2. Single heatmaps can therefore look convincing and still highlight artifacts, which is why we analyse attributions on the full validation fold.
+Figure 8 shows a validation ECG predicted as MI (p = 0.994). Positive attribution follows the QRS complexes of every beat, most strongly in II, III, aVF and V1-V3. Figure 9 shows an ECG predicted as NORM (p = 0.999). There, IG gives some of its strongest attribution to a baseline jump in V2. Single heatmaps can therefore look convincing and still highlight artifacts, which is why we analyse attributions on the full validation fold.
 
-![Figure 1](figures/results/val_00184_mi.png)
+![Figure 8](figures/results/val_00184_mi.png)
 
-*Figure 1. IG for validation ECG 184, class MI (p = 0.994). Red raises the MI logit, blue lowers it.*
+*Figure 8. IG for validation ECG 184, class MI (p = 0.994). Red raises the MI logit, blue lowers it.*
 
-![Figure 2](figures/results/val_00062_norm.png)
+![Figure 9](figures/results/val_00062_norm.png)
 
-*Figure 2. IG for validation ECG 62, class NORM (p = 0.999). The baseline artifact in V2 (0.3-1.3 s) receives strong attribution.*
+*Figure 9. IG for validation ECG 62, class NORM (p = 0.999). The baseline artifact in V2 (0.3-1.3 s) receives strong attribution.*
 
-### 4.4 Atlas coverage
+### 4.5 Atlas coverage
 
-The atlas covers all 2,146 validation ECGs (full coverage). The detector found at least 3 beats in every ECG. The median heart rate was 72.6 bpm, and the median RR coefficient of variation per pair was 0.028. There were 2,979 predicted pairs and 2,267 true-positive pairs (Table 4). No pair had zero positive mass, so none was excluded.
+The atlas covers all 2,146 validation ECGs (full coverage). The detector found at least 3 beats in every ECG. The median heart rate was 72.6 bpm, and the median RR coefficient of variation per pair was 0.028. There were 2,979 predicted pairs and 2,267 true-positive pairs (Table 10). No pair had zero positive mass, so none was excluded.
 
-**Table 4.** Atlas coverage by superclass and cohort on the validation fold.
+**Table 10.** Atlas coverage by superclass and cohort on the validation fold.
 
 | Class | True-positive pairs | Patients (true-positive) | Predicted pairs | Patients (predicted) |
 | --- | --- | --- | --- | --- |
@@ -241,11 +387,11 @@ The atlas covers all 2,146 validation ECGs (full coverage). The detector found a
 | CD | 378 | 338 | 461 | 407 |
 | HYP | 176 | 161 | 304 | 280 |
 
-### 4.5 Where the model looks (RQ2)
+### 4.6 Where the model looks (RQ2)
 
-**Window shares and enrichment.** Table 5 gives the patient-weighted share of positive IG per window, its time share, and the enrichment with its 95% patient-bootstrap interval.
+**Window shares and enrichment.** Table 11 gives the patient-weighted share of positive IG per window, its time share, and the enrichment with its 95% patient-bootstrap interval.
 
-**Table 5.** True-positive cohort. *s* = share of positive IG, *τ* = share of time, *E* = enrichment [95% CI].
+**Table 11.** True-positive cohort. *s* = share of positive IG, *τ* = share of time, *E* = enrichment [95% CI].
 
 | Class | Window | s | τ | E [95% CI] |
 | --- | --- | --- | --- | --- |
@@ -282,9 +428,9 @@ The atlas covers all 2,146 validation ECGs (full coverage). The detector found a
 
 The QRS window is enriched 2.7-4.0-fold in every class, including NORM. Only one other enrichment exceeds 1: the T window for NORM (1.20). The intervals are narrow (all widths below 0.25), so these are precise estimates *of the model's attribution*, not of clinical truth. The predicted cohort, which adds the false-positive pairs, gives nearly identical values (Table B1), so including incorrect predictions does not change the pattern.
 
-**Leads.** Table 6 lists the three leads with the largest share (leads tied at the printed value are all listed), and the strongest lead × window cells. Table C1 gives the shares for all leads.
+**Leads.** Table 12 lists the three leads with the largest share (leads tied at the printed value are all listed), and the strongest lead × window cells. Table C1 gives the shares for all leads.
 
-**Table 6.** True-positive cohort, patient-weighted shares of positive IG by lead (sum to 1 over 12 leads; uniform = 0.083).
+**Table 12.** True-positive cohort, patient-weighted shares of positive IG by lead (sum to 1 over 12 leads; uniform = 0.083).
 
 | Class | Top leads (share) | Strongest cells (share) |
 | --- | --- | --- |
@@ -294,19 +440,19 @@ The QRS window is enriched 2.7-4.0-fold in every class, including NORM. Only one
 | CD | V1 0.136, aVF 0.105, III 0.104 | V1-QRS 0.078, III-QRS 0.061, aVF-QRS 0.056 |
 | HYP | V5 0.138, V1 0.121, V6 0.100 | V5-QRS 0.065, V1-QRS 0.055, V6-QRS 0.036 |
 
-![Figure 3](figures/results/val_atlas.png)
+![Figure 10](figures/results/val_atlas.png)
 
-*Figure 3. Attribution atlas, 2,267 true-positive pairs from 1,865 of the 2,146 validation ECGs. Each cell is the patient-weighted mean share of positive IG for one lead (rows) and one R-relative window (columns). One colour scale is shared by all panels.*
+*Figure 10. Attribution atlas, 2,267 true-positive pairs from 1,865 of the 2,146 validation ECGs. Each cell is the patient-weighted mean share of positive IG for one lead (rows) and one R-relative window (columns). One colour scale is shared by all panels.*
 
-**Beat profile.** All classes peak at the R peak (0 ms; Figure 4). The peak is highest for NORM (0.143 of the profile mass per 10 ms bin) and MI (0.125), and lowest and widest for CD (0.073). For CD the profile stays above half of its peak from −20 to +40 ms, against −10 to +10 ms for MI and HYP. Secondary maxima appear after the QRS: NORM at +260 ms (0.030), STTC at +190 ms (0.020) and HYP at +210 ms (0.018). MI and CD have almost no secondary maximum (below 0.009).
+**Beat profile.** All classes peak at the R peak (0 ms; Figure 11). The peak is highest for NORM (0.143 of the profile mass per 10 ms bin) and MI (0.125), and lowest and widest for CD (0.073). For CD the profile stays above half of its peak from −20 to +40 ms, against −10 to +10 ms for MI and HYP. Secondary maxima appear after the QRS: NORM at +260 ms (0.030), STTC at +190 ms (0.020) and HYP at +210 ms (0.018). MI and CD have almost no secondary maximum (below 0.009).
 
-![Figure 4](figures/results/val_beat.png)
+![Figure 11](figures/results/val_beat.png)
 
-*Figure 4. Beat-averaged positive IG around the R peak, true-positive cohort. Legend counts are patients.*
+*Figure 11. Beat-averaged positive IG around the R peak, true-positive cohort. Legend counts are patients.*
 
-### 4.6 Local faithfulness (RQ3, stage 08)
+### 4.7 Local faithfulness (RQ3, stage 08)
 
-**Table 7.** Stage 08 occlusion test (validation, predicted pairs).
+**Table 13.** Stage 08 occlusion test (validation, predicted pairs).
 
 | Measure | Value |
 | --- | --- |
@@ -319,11 +465,11 @@ The QRS window is enriched 2.7-4.0-fold in every class, including NORM. Only one
 
 Per class (10-30 pairs each, descriptive only), the high window beat the control in 90% of HYP pairs, 80% of NORM and CD pairs, 67% of STTC pairs and 61% of MI pairs.
 
-### 4.7 Window-level occlusion (RQ3, stage 11)
+### 4.8 Window-level occlusion (RQ3, stage 11)
 
 All 2,267 of 2,267 true-positive validation pairs qualified (1,865 ECGs, 1,689 patients, none excluded) for both fills and five controls per mask at commit `6793ad9d6` on `develop`, with a maximum absolute probability difference of 3.6 × 10⁻⁴ on CUDA in float32 (TF32 off, tolerance 10⁻³).
 
-**Table 8.** Patient-weighted mean excess logit drop [95% patient-bootstrap CI]. Bold marks Holm-adjusted one-sided Wilcoxon p < 0.05 over 60 tests.
+**Table 14.** Patient-weighted mean excess logit drop [95% patient-bootstrap CI]. Bold marks Holm-adjusted one-sided Wilcoxon p < 0.05 over 60 tests.
 
 | Class | Fill | Pairs / patients | P | PR | QRS | ST | T | other |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -338,7 +484,7 @@ All 2,267 of 2,267 true-positive validation pairs qualified (1,865 ECGs, 1,689 p
 | HYP | zero | 176 / 161 | −0.46 [−0.54, −0.37] | −0.37 [−0.45, −0.30] | **2.87 [2.64, 3.13]** | −0.29 [−0.39, −0.19] | −1.01 [−1.15, −0.89] | −1.02 [−1.15, −0.90] |
 | HYP | interp | 176 / 161 | −0.39 [−0.48, −0.30] | −0.41 [−0.48, −0.34] | **2.77 [2.49, 3.02]** | −0.60 [−0.68, −0.51] | −1.36 [−1.50, −1.23] | −0.92 [−1.06, −0.79] |
 
-**Table 9.** Per-pair Spearman rank agreement between IG shares and occlusion drops. Each cell gives median ρ, followed in parentheses by the fraction of pairs with ρ > 0 and the one-sided Wilcoxon p-value.
+**Table 15.** Per-pair Spearman rank agreement between IG shares and occlusion drops. Each cell gives median ρ, followed in parentheses by the fraction of pairs with ρ > 0 and the one-sided Wilcoxon p-value.
 
 | Class | Windows, zero fill | Windows, interp fill | 12 leads |
 | --- | --- | --- | --- |
@@ -348,19 +494,19 @@ All 2,267 of 2,267 true-positive validation pairs qualified (1,865 ECGs, 1,689 p
 | CD | 0.66 (0.97; p = 7 × 10⁻⁵⁴) | 0.60 (0.97; p = 3 × 10⁻⁵⁵) | 0.59 (0.98; p = 9 × 10⁻⁵⁷) |
 | HYP | 0.60 (0.94; p = 10⁻²⁶) | 0.26 (0.83; p = 8 × 10⁻²¹) | 0.65 (0.97; p = 6 × 10⁻²⁷) |
 
-![Figure 5](figures/results/val_window.png)
+![Figure 12](figures/results/val_window.png)
 
-*Figure 5. Excess logit drop in the true-positive validation cohort: the drop from occluding a window in every beat and lead minus the mean drop for five time-matched controls. Bars are patient-weighted means with 95% patient-bootstrap intervals; legend counts are patients.*
+*Figure 12. Excess logit drop in the true-positive validation cohort: the drop from occluding a window in every beat and lead minus the mean drop for five time-matched controls. Bars are patient-weighted means with 95% patient-bootstrap intervals; legend counts are patients.*
 
-Figure 5 shows that QRS alone had positive excess in every class with both fills (0.98-3.25 logit units, Holm p ≤ 7.3 × 10⁻²⁶, 79-99% of pairs positive). Its excess per unit time ranged from 7.2 to 24.1. With zero and interpolation fills respectively, the values were 20.8 and 19.8 for NORM, 11.4 and 12.3 for MI, 10.0 and 7.2 for STTC, 20.6 and 24.1 for CD, and 22.7 and 21.8 for HYP. Masking every beat removed beat redundancy. Raw QRS drops with zero fill were 1.57-4.09 logit units, whereas stage 08 measured a probability drop of 0.028 for one 0.5 s window.
+Figure 12 shows that QRS alone had positive excess in every class with both fills (0.98-3.25 logit units, Holm p ≤ 7.3 × 10⁻²⁶, 79-99% of pairs positive). Its excess per unit time ranged from 7.2 to 24.1. With zero and interpolation fills respectively, the values were 20.8 and 19.8 for NORM, 11.4 and 12.3 for MI, 10.0 and 7.2 for STTC, 20.6 and 24.1 for CD, and 22.7 and 21.8 for HYP. Masking every beat removed beat redundancy. Raw QRS drops with zero fill were 1.57-4.09 logit units, whereas stage 08 measured a probability drop of 0.028 for one 0.5 s window.
 
-Only NORM had a second positive window, T (excess per unit time 9.6 with zero fill and 12.3 with interpolation). With interpolation, T exceeded QRS in absolute excess (2.88 vs 2.49), but QRS ranked higher per unit time (19.8 vs 12.3). ST and T fell below controls for both STTC and HYP. The positive HYP QRS excess fits voltage criteria, and CD had the largest QRS excess with interpolation, consistent with a wide or abnormal QRS. Only QRS exceeded controls for MI, consistent with established infarction. Median window ρ was positive in every class (Table 9). MI ranked lowest with zero fill (0.26), and STTC ranked lowest with interpolation (0.14 vs 0.26 for MI). Median lead ρ ranged from 0.38 to 0.65 (all window and lead tests, p < 10⁻¹⁴).
+Only NORM had a second positive window, T (excess per unit time 9.6 with zero fill and 12.3 with interpolation). With interpolation, T exceeded QRS in absolute excess (2.88 vs 2.49), but QRS ranked higher per unit time (19.8 vs 12.3). ST and T fell below controls for both STTC and HYP. The positive HYP QRS excess fits voltage criteria, and CD had the largest QRS excess with interpolation, consistent with a wide or abnormal QRS. Only QRS exceeded controls for MI, consistent with established infarction. Median window ρ was positive in every class (Table 15). MI ranked lowest with zero fill (0.26), and STTC ranked lowest with interpolation (0.14 vs 0.26 for MI). Median lead ρ ranged from 0.38 to 0.65 (all window and lead tests, p < 10⁻¹⁴).
 
-### 4.8 Parameter-randomization sanity check (RQ3, stage 12)
+### 4.9 Parameter-randomization sanity check (RQ3, stage 12)
 
 Stage 12 covered all 2,267 of 2,267 eligible true-positive (ECG, class) pairs on the validation fold, the same pairs as stage 11 (1,865 ECGs, 1,689 patients, none excluded).
 
-**Table 10.** Spearman correlation of sample magnitudes with stored IG (`rho_abs`), median [q25, q75] across pairs.
+**Table 16.** Spearman correlation of sample magnitudes with stored IG (`rho_abs`), median [q25, q75] across pairs.
 
 | Class | Pairs / patients | trained_recomputed | head | stage4 | stage3 | stage2 | stage1 | stem | amplitude |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -370,7 +516,7 @@ Stage 12 covered all 2,267 of 2,267 eligible true-positive (ECG, class) pairs on
 | CD | 378 / 338 | 1.00 [1.00, 1.00] | 0.61 [0.58, 0.64] | 0.57 [0.55, 0.59] | 0.55 [0.52, 0.57] | 0.54 [0.51, 0.56] | 0.54 [0.52, 0.57] | 0.53 [0.50, 0.55] | 0.68 [0.65, 0.70] |
 | HYP | 176 / 161 | 1.00 [1.00, 1.00] | 0.60 [0.57, 0.63] | 0.58 [0.55, 0.61] | 0.55 [0.52, 0.58] | 0.55 [0.51, 0.58] | 0.55 [0.51, 0.58] | 0.52 [0.48, 0.55] | 0.69 [0.65, 0.72] |
 
-**Table 11.** Window enrichment by reference, patient-weighted mean [95% stage 12 patient-bootstrap CI].
+**Table 17.** Window enrichment by reference, patient-weighted mean [95% stage 12 patient-bootstrap CI].
 
 | Class | Window | trained | head | stage4 | stem | amplitude |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -390,7 +536,7 @@ Stage 12 covered all 2,267 of 2,267 eligible true-positive (ECG, class) pairs on
 | HYP | ST | 0.93 [0.87, 0.98] | 0.98 [0.93, 1.05] | 0.77 [0.73, 0.81] | 0.76 [0.73, 0.79] | 0.85 [0.82, 0.87] |
 | HYP | T | 0.93 [0.89, 0.97] | 0.87 [0.81, 0.95] | 0.96 [0.93, 0.99] | 0.77 [0.73, 0.80] | 0.87 [0.83, 0.90] |
 
-**Table 12.** QRS window enrichment at every level of the cascade, patient-weighted mean [95% stage 12 patient-bootstrap CI].
+**Table 18.** QRS window enrichment at every level of the cascade, patient-weighted mean [95% stage 12 patient-bootstrap CI].
 
 | Class | trained | head | stage4 | stage3 | stage2 | stage1 | stem | amplitude |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -402,7 +548,7 @@ Stage 12 covered all 2,267 of 2,267 eligible true-positive (ECG, class) pairs on
 
 Enrichment for `trained_recomputed` matched `trained` to two decimals in every cell. Stage 12 drew its own bootstrap resamples. The trained means agree with stage 10, but the intervals can differ slightly.
 
-**Table 13.** Median Spearman correlation with stored IG across pairs, for signed samples (`rho_signed`) and positive mass in lead-by-window cells (`rho_cell`).
+**Table 19.** Median Spearman correlation with stored IG across pairs, for signed samples (`rho_signed`) and positive mass in lead-by-window cells (`rho_cell`).
 
 | Class | Pairs / patients | Metric | trained_recomputed | head | stage4 | stage3 | stage2 | stage1 | stem | amplitude |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -417,31 +563,31 @@ Enrichment for `trained_recomputed` matched `trained` to two decimals in every c
 | HYP | 176 / 161 | `rho_signed` | 1.00 | −0.06 | 0.08 | −0.06 | −0.04 | 0.00 | 0.00 | 0.06 |
 | HYP | 176 / 161 | `rho_cell` | 1.00 | 0.80 | 0.86 | 0.83 | 0.84 | 0.86 | 0.87 | 0.89 |
 
-![Figure 6](figures/results/val_sanity.png)
+![Figure 13](figures/results/val_sanity.png)
 
-*Figure 6. Window enrichment (top) and Spearman correlation of sample magnitudes with stored IG (bottom) for each reference on the validation fold. Each panel shows one class. The lower row shows medians with interquartile bars.*
+*Figure 13. Window enrichment (top) and Spearman correlation of sample magnitudes with stored IG (bottom) for each reference on the validation fold. Each panel shows one class. The lower row shows medians with interquartile bars.*
 
 Recomputing IG with the trained weights reproduced the stored maps. Across classes, median `rho_abs` was 0.9997-0.9998 (q25 ≥ 0.9995), median `rho_signed` was 0.9999 and median `rho_cell` was 1.0000. Every enrichment mean was within 0.0003 of its stored-IG value. The precision difference between TF32 and float32 was negligible beside the drop of at least 0.35 in median `rho_abs` after randomization.
 
-Signed sample ranks were sensitive to the weights in this cascade (Table 13). Class medians of `rho_signed` ranged from −0.43 to 0.38 after the head reset, from −0.04 to 0.04 at stage 2, from −0.01 to 0.02 at stage 1 and from −0.01 to 0.00 at the stem.
+Signed sample ranks were sensitive to the weights in this cascade (Table 19). Class medians of `rho_signed` ranged from −0.43 to 0.38 after the head reset, from −0.04 to 0.04 at stage 2, from −0.01 to 0.02 at stage 1 and from −0.01 to 0.00 at the stem.
 
-Sample magnitudes kept part of their rank order (Table 10). Class medians of `rho_abs` were 0.60-0.65 after the head reset, 0.50-0.53 at the stem and 0.50-0.65 across all randomized levels. The model-free amplitude reference gave 0.66-0.69, above every randomized class median. As shown in Section 3.5, with a zero baseline, the input factor $x$ remains in IG whatever the weights. This is consistent with the observed ranks, but the correlations do not quantify how much of the ranking amplitude explains. The ordering of lead-by-window cells by positive mass also stayed similar. Class medians of `rho_cell` were 0.74-0.91 across randomized levels and 0.81-0.89 for amplitude alone.
+Sample magnitudes kept part of their rank order (Table 16). Class medians of `rho_abs` were 0.60-0.65 after the head reset, 0.50-0.53 at the stem and 0.50-0.65 across all randomized levels. The model-free amplitude reference gave 0.66-0.69, above every randomized class median. As shown in Section 3.5, with a zero baseline, the input factor $x$ remains in IG whatever the weights. This is consistent with the observed ranks, but the correlations do not quantify how much of the ranking amplitude explains. The ordering of lead-by-window cells by positive mass also stayed similar. Class medians of `rho_cell` were 0.74-0.91 across randomized levels and 0.81-0.89 for amplitude alone.
 
-QRS enrichment across classes was 2.69-3.99 with trained weights, 2.99-3.22 with the fully random network and 2.46-2.83 with amplitude alone (Figure 6). An absolute QRS enrichment near 3 therefore gives insufficient evidence on its own to say what the classifier learned. These controls neither quantify how much amplitude inflates the trained QRS share nor separate amplitude from architecture. The gradient-free occlusion test in stage 11 supplies the evidence that the classifier relies on QRS.
+QRS enrichment across classes was 2.69-3.99 with trained weights, 2.99-3.22 with the fully random network and 2.46-2.83 with amplitude alone (Figure 13). An absolute QRS enrichment near 3 therefore gives insufficient evidence on its own to say what the classifier learned. These controls neither quantify how much amplitude inflates the trained QRS share nor separate amplitude from architecture. The gradient-free occlusion test in stage 11 supplies the evidence that the classifier relies on QRS.
 
 The trained QRS point estimate exceeded the stem estimate for MI (3.99 [3.89, 4.10] vs 3.20 [3.11, 3.29]) and CD (3.51 [3.40, 3.61] vs 2.99 [2.91, 3.07]). The estimates were close for NORM (3.09 vs 3.08) and lower with trained weights for STTC (2.85 vs 3.03) and HYP (2.69 vs 3.22). These comparisons describe one cascade. Each interval applies to one reference, so the intervals do not test paired differences.
 
-QRS enrichment did not change monotonically (Table 12). Across classes it ranged from 1.75 to 2.66 at stage 4, from 1.75 to 2.29 at stage 3, from 2.11 to 2.35 at stage 2, from 2.86 to 3.34 at stage 1 and from 2.99 to 3.22 at the stem. STTC rose from 2.58 at the head to 2.66 at stage 4, then fell to 1.75 at stage 3.
+QRS enrichment did not change monotonically (Table 18). Across classes it ranged from 1.75 to 2.66 at stage 4, from 1.75 to 2.29 at stage 3, from 2.11 to 2.35 at stage 2, from 2.86 to 3.34 at stage 1 and from 2.99 to 3.22 at the stem. STTC rose from 2.58 at the head to 2.66 at stage 4, then fell to 1.75 at stage 3.
 
-NORM T enrichment and selected ST enrichment contrasts were larger with trained weights (Table 11). For NORM, T enrichment was 1.20 [1.18, 1.22] with trained weights, 0.90 at the stem and 1.02 with amplitude alone. Stage 11 also confirmed T-wave evidence for NORM. T enrichment for MI and CD was 0.48 and 0.49 with trained weights, compared with 0.74 and 0.82 at the stem. NORM ST enrichment was 0.42 with trained weights, 0.58 at the stem and 0.70 with amplitude alone. For STTC, CD and HYP, the ST enrichment ratio to NORM (ratio of enrichment means) was 1.90-2.21 with trained weights, 1.29-1.34 at the stem and 1.21-1.24 with amplitude alone.
+NORM T enrichment and selected ST enrichment contrasts were larger with trained weights (Table 17). For NORM, T enrichment was 1.20 [1.18, 1.22] with trained weights, 0.90 at the stem and 1.02 with amplitude alone. Stage 11 also confirmed T-wave evidence for NORM. T enrichment for MI and CD was 0.48 and 0.49 with trained weights, compared with 0.74 and 0.82 at the stem. NORM ST enrichment was 0.42 with trained weights, 0.58 at the stem and 0.70 with amplitude alone. For STTC, CD and HYP, the ST enrichment ratio to NORM (ratio of enrichment means) was 1.90-2.21 with trained weights, 1.29-1.34 at the stem and 1.21-1.24 with amplitude alone.
 
-### 4.9 Noise robustness (RQ3, stage 13)
+### 4.10 Noise robustness (RQ3, stage 13)
 
-On the clean test fold, macro AUROC was 0.925 and macro F1 was 0.741, matching the reported scores. Recomputed probabilities differed from stage 05 by at most 0.000521, within the 0.001 tolerance. From 24 down to 12 dB, the absolute change in macro AUROC was at most 0.004 for all three additive noise kinds. At 0 dB, macro AUROC changed by −0.056 with static, −0.014 with baseline wander and −0.003 with bursts (Table 14). The 0 dB burst level applies inside the bursts. They occupied a mean fraction of 0.170 of samples, giving a mean whole-record SNR of 7.8 dB.
+On the clean test fold, macro AUROC was 0.925 and macro F1 was 0.741, matching the reported scores. Recomputed probabilities differed from stage 05 by at most 0.000521, within the 0.001 tolerance. From 24 down to 12 dB, the absolute change in macro AUROC was at most 0.004 for all three additive noise kinds. At 0 dB, macro AUROC changed by −0.056 with static, −0.014 with baseline wander and −0.003 with bursts (Table 20). The 0 dB burst level applies inside the bursts. They occupied a mean fraction of 0.170 of samples, giving a mean whole-record SNR of 7.8 dB.
 
 Dropping 1, 3 and 6 leads changed macro AUROC by −0.007, −0.039 and −0.123, respectively. With 6 leads dropped, macro F1 fell further (−0.258). F1 scores decisions at the fixed stage 06 thresholds, while AUROC measures ranking. The fraction of ECG–class decisions that changed from clean increased with noise severity, reaching 0.156 with static at 0 dB and 0.229 with 6 leads dropped.
 
-**Table 14.** Test-fold performance. Δ is the perturbed value minus the clean value. Brackets give paired patient bootstrap 95% confidence intervals.
+**Table 20.** Test-fold performance. Δ is the perturbed value minus the clean value. Brackets give paired patient bootstrap 95% confidence intervals.
 
 | Condition | Macro AUROC [CI] | Δ macro AUROC [CI] | Macro F1 | Δ macro F1 [CI] | Flip rate |
 | --- | --- | --- | --- | --- | --- |
@@ -459,11 +605,11 @@ Dropping 1, 3 and 6 leads changed macro AUROC by −0.007, −0.039 and −0.123
 | Drop 3 leads | 0.886 [0.877, 0.895] | −0.039 [−0.045, −0.033] | 0.659 | −0.081 [−0.097, −0.064] | 0.100 |
 | Drop 6 leads | 0.802 [0.790, 0.814] | −0.123 [−0.134, −0.112] | 0.483 | −0.258 [−0.278, −0.237] | 0.229 |
 
-Across 200 clean true-positive ECG–class pairs (40 per class), sample-level IG rankings changed even when classification performance changed little (Table 15). With static at 12 dB, macro AUROC changed by −0.004. Across classes, median clean-to-noisy Spearman correlation ranged from 0.48 to 0.56 for sample IG magnitudes (ρ<sub>abs</sub>) and from 0.95 to 0.97 for positive IG shares in lead-by-window cells aligned to the R peak (ρ<sub>cell</sub>). With static at 0 dB, the corresponding ranges were 0.17 to 0.24 and 0.70 to 0.80. The median change in the QRS share of positive IG ranged from −0.20 to −0.10. With 6 leads dropped, median ρ<sub>cell</sub> fell to 0.28 to 0.38.
+Across 200 clean true-positive ECG–class pairs (40 per class), sample-level IG rankings changed even when classification performance changed little (Table 21). With static at 12 dB, macro AUROC changed by −0.004. Across classes, median clean-to-noisy Spearman correlation ranged from 0.48 to 0.56 for sample IG magnitudes (ρ<sub>abs</sub>) and from 0.95 to 0.97 for positive IG shares in lead-by-window cells aligned to the R peak (ρ<sub>cell</sub>). With static at 0 dB, the corresponding ranges were 0.17 to 0.24 and 0.70 to 0.80. The median change in the QRS share of positive IG ranged from −0.20 to −0.10. With 6 leads dropped, median ρ<sub>cell</sub> fell to 0.28 to 0.38.
 
-With burst noise at 0 dB, positive IG concentrated in the burst samples. Burst enrichment divides the share of positive IG inside the bursts by the fraction of samples they occupy. Using identical masks, class medians ranged from 1.33 to 1.57 on noisy maps and from 0.95 to 1.02 on clean maps. Figure 7 shows performance and IG stability across noise levels.
+With burst noise at 0 dB, positive IG concentrated in the burst samples. Burst enrichment divides the share of positive IG inside the bursts by the fraction of samples they occupy. Using identical masks, class medians ranged from 1.33 to 1.57 on noisy maps and from 0.95 to 1.02 on clean maps. Figure 14 shows performance and IG stability across noise levels.
 
-**Table 15.** Test-fold IG stability. Entries span the lowest to highest class median (40 pairs per class). Δ QRS share is the noisy share minus the clean share.
+**Table 21.** Test-fold IG stability. Entries span the lowest to highest class median (40 pairs per class). Δ QRS share is the noisy share minus the clean share.
 
 | Condition | ρ<sub>abs</sub> | ρ<sub>cell</sub> | Δ QRS share | Burst enrichment (clean) | Burst enrichment (noisy) |
 | --- | --- | --- | --- | --- | --- |
@@ -480,24 +626,24 @@ With burst noise at 0 dB, positive IG concentrated in the burst samples. Burst e
 | Drop 3 leads | 0.47 to 0.49 | 0.53 to 0.59 | −0.03 to 0.02 | — | — |
 | Drop 6 leads | 0.23 to 0.29 | 0.28 to 0.38 | −0.04 to 0.03 | — | — |
 
-![Figure 7](figures/results/test_robustness.png)
+![Figure 14](figures/results/test_robustness.png)
 
-*Figure 7. Test fold. The panels show macro AUROC against SNR for the three additive noise kinds, macro AUROC against the number of dropped leads, decision flip rate by condition and median Spearman correlation of IG magnitudes by class and condition.*
+*Figure 14. Test fold. The panels show macro AUROC against SNR for the three additive noise kinds, macro AUROC against the number of dropped leads, decision flip rate by condition and median Spearman correlation of IG magnitudes by class and condition.*
 
 On ECGs without added noise, macro AUROC was 0.921 for the 513 ECGs with any PTB-XL annotator noise label and 0.927 for the 1,645 with none. The difference was −0.006 [−0.025, 0.011]. Relative to the unlabelled group, differences were −0.001 [−0.022, 0.021] for baseline drift, −0.008 [−0.034, 0.013] for static noise and −0.025 [−0.105, 0.031] for burst noise. Every difference interval included 0. Only 2 ECGs carried the `electrodes_problems` label, so this group was unevaluated. These annotator labels are distinct from stage 02 QC flags. One ECG can carry several labels, so the single-label groups overlap, but each is compared with the same group of ECGs without a label. The groups differ in case mix, so the comparisons are descriptive.
 
-### 4.10 Analysis
+### 4.11 Analysis
 
-**(a) QRS reliance and the size of its IG share.** The QRS window is enriched in every class, including NORM (2.7-4.0). Zero-baseline IG gives more weight to high-amplitude samples (Section 3.5), as Gumpfer et al. [23] observed for gradient methods on PTB-XL. Stage 11 confirms that the classifier relies on QRS even when the test uses no gradients. A fully random network gave QRS enrichment of 2.99-3.22 and amplitude alone gave 2.46-2.83 (Section 4.8), so an absolute value near 3 is insufficient evidence of learning. The trained point estimate exceeded the random network's for MI and CD, was close for NORM and was lower for STTC and HYP. Neither control isolates amplitude from architecture or quantifies how much amplitude inflates the trained QRS share.
+**(a) QRS reliance and the size of its IG share.** The QRS window is enriched in every class, including NORM (2.7-4.0). Zero-baseline IG gives more weight to high-amplitude samples (Section 3.5), as Gumpfer et al. [23] observed for gradient methods on PTB-XL. Stage 11 confirms that the classifier relies on QRS even when the test uses no gradients. A fully random network gave QRS enrichment of 2.99-3.22 and amplitude alone gave 2.46-2.83 (Section 4.9), so an absolute value near 3 is insufficient evidence of learning. The trained point estimate exceeded the random network's for MI and CD, was close for NORM and was lower for STTC and HYP. Neither control isolates amplitude from architecture or quantifies how much amplitude inflates the trained QRS share.
 
-**(b) The class-specific information is in the contrasts.** Taking NORM as the reference, the share of positive IG in the ST window is 1.36 times the NORM share for MI, 2.08 for STTC, 2.12 for CD and 2.34 for HYP (0.080, 0.123, 0.125 and 0.138 vs 0.059). The T-window share is highest for NORM (0.300) and lowest for MI (0.128) and CD (0.131). The P-window share is highest for CD (0.099 vs 0.075 for NORM). Within each class the ST window is under-enriched (E < 1), but between classes it separates STTC, CD and HYP from NORM by a factor of about 2. An absolute enrichment of $E_{\mathrm{ST}}$ < 1 alone cannot show whether the classifier ignores ST. The between-class contrast describes the distribution of positive IG mass. To assess how predictions respond, we masked ST or T in every beat (Section 4.7) and found no support for reliance on either window in STTC. The ST enrichment ratio to NORM for STTC, CD and HYP was 1.90-2.21 with trained weights, 1.29-1.34 at the stem and 1.21-1.24 with amplitude alone. The ST share ratios (2.08-2.34, ratios of $s$) differ from the enrichment ratios (1.90-2.21, ratios of $E_{\mathrm{ST}}$) because the ST time share τ differs between classes (0.142 for NORM and 0.149-0.155 for STTC, CD and HYP; Table 5).
+**(b) The class-specific information is in the contrasts.** Taking NORM as the reference, the share of positive IG in the ST window is 1.36 times the NORM share for MI, 2.08 for STTC, 2.12 for CD and 2.34 for HYP (0.080, 0.123, 0.125 and 0.138 vs 0.059). The T-window share is highest for NORM (0.300) and lowest for MI (0.128) and CD (0.131). The P-window share is highest for CD (0.099 vs 0.075 for NORM). Within each class the ST window is under-enriched (E < 1), but between classes it separates STTC, CD and HYP from NORM by a factor of about 2. An absolute enrichment of $E_{\mathrm{ST}}$ < 1 alone cannot show whether the classifier ignores ST. The between-class contrast describes the distribution of positive IG mass. To assess how predictions respond, we masked ST or T in every beat (Section 4.8) and found no support for reliance on either window in STTC. The ST enrichment ratio to NORM for STTC, CD and HYP was 1.90-2.21 with trained weights, 1.29-1.34 at the stem and 1.21-1.24 with amplitude alone. The ST share ratios (2.08-2.34, ratios of $s$) differ from the enrichment ratios (1.90-2.21, ratios of $E_{\mathrm{ST}}$) because the ST time share τ differs between classes (0.142 for NORM and 0.149-0.155 for STTC, CD and HYP; Table 11).
 
 **(c) Where the contrasts match ECG criteria.**
 - *HYP.* The top leads are V5, V1 and V6. The Sokolow-Lyon voltage criterion for left ventricular hypertrophy is the S wave in V1 plus the R wave in V5 or V6 [41]. The QRS excess fits this criterion (2.87 [2.64, 3.13] with zero fill and 2.77 [2.49, 3.02] with interpolation). ST and T both had negative excess (ST −0.29 and −0.60, T −1.01 and −1.36, respectively). Occlusion therefore gives no support for interpreting their IG shares as a strain pattern.
 - *CD.* V1 is the key lead for distinguishing right from left bundle branch block, and III and aVF are where axis deviations such as left anterior fascicular block appear. The beat profile of CD is the widest (above half-maximum from −20 to +40 ms), which is consistent with prolonged QRS duration. CD also has the largest P share, which is plausible for atrioventricular conduction disturbances. The P-window share is a weak signal, however (E = 0.72).
 - *MI.* MI has the strongest QRS concentration (E = 3.99, 58% of positive IG). V1 and V5 have the largest whole-lead shares, followed by aVL and aVF. III-QRS is the third-largest lead-by-window cell. These leads span anterior, lateral and inferior territories. This is consistent with Q waves and QRS changes of established infarction, which are common in PTB-XL. The model uses the ST window little for MI (E = 0.51; share contrast 1.36 and enrichment contrast 1.22 relative to NORM). Only QRS had positive excess (1.53 with zero fill and 1.65 with interpolation), and its time-matched controls barely lowered the logit (0.04 and 0.12). With zero fill, masking ST or T slightly raised the MI logit (raw drops −0.28 and −0.44, respectively). This fits established infarction with Q waves and argues against ST evidence of acute ischemia.
 - *NORM.* NORM has the only enriched T window (1.20, with a secondary peak at +260 ms) and its highest shares in V5, aVR and V6. All-beat T masking confirmed the T-wave evidence, with excess drops of 2.25 [2.17, 2.33] for zero fill and 2.88 [2.74, 3.01] for interpolation. This suggests that the model recognizes normality partly by an upright, well-formed T wave in the lateral leads and a normally negative QRS in aVR. Such evidence of normality could be useful for HF screening, where a normal ECG argues against HF [1]. This use requires evaluation in an HF-labelled cohort because PTB-XL has no HF labels.
-- *STTC.* This is the weakest agreement. The class is defined by ST and T changes, yet 41% of its positive IG falls in the QRS window, and $E_{\mathrm{ST}}$ = 0.80 and $E_{\mathrm{T}}$ = 0.89 stay below 1. Despite the secondary IG maximum at +190 ms and the ST share contrast of 2.08, masking ST or T in every beat lowered the STTC logit less than a time-matched mask elsewhere (Table 8). QRS alone had positive excess (1.38 with zero fill and 0.98 with interpolation). These results do not support the explanation that IG amplitude coupling hides low-amplitude ST evidence. The model relies mainly on QRS, possibly because QRS changes accompany ST-T changes. This is a possible shortcut and gives STTC the weakest physiological grounding of the five classes.
+- *STTC.* This is the weakest agreement. The class is defined by ST and T changes, yet 41% of its positive IG falls in the QRS window, and $E_{\mathrm{ST}}$ = 0.80 and $E_{\mathrm{T}}$ = 0.89 stay below 1. Despite the secondary IG maximum at +190 ms and the ST share contrast of 2.08, masking ST or T in every beat lowered the STTC logit less than a time-matched mask elsewhere (Table 14). QRS alone had positive excess (1.38 with zero fill and 0.98 with interpolation). These results do not support the explanation that IG amplitude coupling hides low-amplitude ST evidence. The model relies mainly on QRS, possibly because QRS changes accompany ST-T changes. This is a possible shortcut and gives STTC the weakest physiological grounding of the five classes.
 
 **(d) Small but significant local effect.** Occluding one 0.5 s window lowered the probability by only 2.8 percentage points on average. A 10 s ECG holds about 12 beats, so the other beats still carry the same information. Stage 11 removed that redundancy by masking QRS in every beat. Its raw drops of 1.57-4.09 with zero fill are in logit units, while the stage 08 drop of 0.028 is in probability units.
 
@@ -530,7 +676,7 @@ A standard ResNet1D reached benchmark-level performance on PTB-XL (test macro AU
 ## 6. Future Work
 
 1. **Extend the parameter-randomization check.**
-   - The cumulative cascade [19] and the model-free amplitude reference ($|x|$) are complete (Section 4.8).
+   - The cumulative cascade [19] and the model-free amplitude reference ($|x|$) are complete (Section 4.9).
    - Repeat the cascade with other seeds, randomize layers independently and run the same check with other IG baselines.
 2. **Robustness (proposal direction 2).** Test recorded noise, including muscle and electrode-motion recordings from the MIT-BIH Noise Stress Test Database. Evaluate powerline interference on ECGs sampled at 500 Hz and compare training with and without noise augmentation.
 3. **Better baselines and windows.** Compare the zero baseline with a shift-invariant baseline [36], blurred or median-beat baselines and expected gradients. Replace fixed windows with a delineator validated on LUDB [42].
@@ -700,3 +846,25 @@ GPU training is not bit-exact across hardware and library versions, so a rerun c
 | Faithfulness | Agreement between an attribution and the model's actual sensitivity to perturbation |
 | Parameter-randomization sanity check | Comparison of IG with stored trained IG as model weights are reset from head to stem |
 | Amplitude reference | Absolute value of the z-scored input at each lead and sample, computed without a model |
+
+### G. Data dictionary
+
+**Table G1.** Source metadata and derived fields. The classifier receives the waveform. These fields identify recordings, define targets and cohorts, or support quality and subgroup analyses.
+
+| Column | Type | Meaning | Used for |
+| --- | --- | --- | --- |
+| `ecg_id` | Numeric identifier | Unique recording ID | Join metadata, waveforms, predictions and explanations. |
+| `patient_id` | Numeric identifier | Shared ID for recordings from one patient | Check split isolation and weight atlas estimates by patient. |
+| `age` | Numeric, years | Age at recording. The value 300 denotes age over 89. | Describe the cohort and group test results by age. |
+| `sex` | Categorical code | Recorded sex (0 male, 1 female) | Describe the cohort and group test results by sex. |
+| `height` | Numeric, cm | Recorded height, possibly missing | Assess measurement coverage in the EDA. |
+| `weight` | Numeric, kg | Recorded weight, possibly missing | Assess measurement coverage in the EDA. |
+| `strat_fold` | Integer | Patient-level fold assigned by PTB-XL | Assign training, validation and test records. |
+| `scp_codes` | Text encoding a dictionary | SCP statements and their reported likelihoods | Map diagnostic statements to superclass targets. |
+| `filename_lr` | Path string | Relative base path of the 100 Hz recording | Locate the model input waveform. |
+| `baseline_drift` | Free text | Note on baseline wander | Flag documented baseline drift. |
+| `static_noise` | Free text | Note on static noise | Flag documented static noise. |
+| `burst_noise` | Free text | Note on intermittent noise | Flag documented noise bursts. |
+| `electrodes_problems` | Free text | Note on electrode problems | Flag documented electrode issues. |
+| `NORM`, `MI`, `STTC`, `CD`, `HYP` | Derived binary indicators | Presence of a diagnostic code for each superclass under D1 | Define the multi-label targets. |
+| `included` / `exclusion_reason` | Derived boolean / text | D2 sets `included=False` and records `no_superclass` when no diagnostic superclass is present. | Select labelled ECGs and trace exclusions back to the source. |

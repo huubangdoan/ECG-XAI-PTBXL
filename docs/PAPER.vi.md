@@ -2,9 +2,9 @@
 
 Bản tiếng Anh: [PAPER.md](PAPER.md).
 
-**Bản thảo nghiên cứu, phiên bản ngày 2026-12-01.** Dự án *Dự đoán suy tim từ ECG bằng mô hình có thể giải thích và tạo báo cáo dựa trên bằng chứng*. Mã nguồn thuộc nhánh `develop`, các commit `39b96a809` (bước 00-09), `48d122dca` (bước 10), `6793ad9d6` (bước 11), `d9e44162f` (bước 12) và `775de529d` (bước 13). Lần chạy `ptbxl_raw_v1` dùng bản lưu trọng số (checkpoint) có mã SHA256 `b7489d1b…1f86`.
+**Bản thảo nghiên cứu, phiên bản ngày 2026-12-02.** Dự án *Dự đoán suy tim từ ECG bằng mô hình có thể giải thích và tạo báo cáo dựa trên bằng chứng*. Mã nguồn thuộc nhánh `develop`, các commit `39b96a809` (bước 00-09), `48d122dca` (bước 10), `6793ad9d6` (bước 11), `d9e44162f` (bước 12) và `775de529d` (bước 13). Lần chạy `ptbxl_raw_v1` dùng bản lưu trọng số (checkpoint) có mã SHA256 `b7489d1b…1f86`.
 
-> **Tình trạng kết quả.** Mục 4.1-4.8 trình bày kết quả thực chạy các bước 05-12 trên toàn bộ PTB-XL. Mọi số liệu trong bài đều là kết quả đã thu được.
+> **Tình trạng kết quả.** Mục 4.2-4.9 trình bày kết quả thực chạy các bước 05-12 trên toàn bộ PTB-XL. Mọi số liệu trong bài đều là kết quả đã thu được.
 
 ---
 
@@ -47,10 +47,10 @@ Chúng tôi kiểm định IG cho một bộ phân loại 12 chuyển đạo th�
 **Đóng góp của nghiên cứu**
 
 1. **Quy trình xử lý (pipeline) có thể chạy lại và kiểm tra nguồn gốc** (bước 00-12). Mỗi bước kiểm tra mã băm của đầu vào, gồm checkpoint, ngưỡng, dự đoán, mảng đã xử lý và chỉ mục attribution. Dấu hoàn thành được ghi sau cùng để phát hiện việc trộn kết quả từ các lần chạy khác nhau (Mục 3.8).
-2. **Bản đồ attribution tính theo bệnh nhân** bao phủ cả 2.146 ECG validation (10.730 bản đồ attribution). Bản đồ chia IG dương theo chuyển đạo và các cửa sổ cố định quanh đỉnh R. Chúng tôi tính *hệ số làm giàu* bằng tỷ phần attribution chia cho tỷ phần thời gian, ước lượng khoảng tin cậy bằng lấy mẫu lại (bootstrap) theo bệnh nhân và lấy trung bình các nhịp quanh đỉnh R (Mục 3.6 và 4.5).
-3. **Kiểm định độ trung thực.** Che cục bộ cho thấy IG trung thực ở mức yếu (Mục 4.6, Bảng 7). Một phép thử độc lập với gradient che từng cửa sổ trên mọi nhịp bằng hai cách điền. Đối chứng là cùng mặt nạ dịch vòng, khớp về thời lượng (Mục 3.7 và 4.7).
-4. **Sự phụ thuộc vào biên độ và ngẫu nhiên hóa tham số.** Từ công thức IG, chúng tôi chỉ ra vì sao baseline 0 ưu tiên mẫu có biên độ cao. Điều này có thể làm tăng tỷ phần QRS ở mọi lớp (Mục 3.5). Chúng tôi theo dõi thứ hạng mẫu, thứ hạng ô chuyển đạo × cửa sổ và hệ số làm giàu khi lần lượt ngẫu nhiên hóa các phần của mạng. Mốc so sánh là kết quả dùng riêng biên độ (Mục 3.7 và 4.8).
-5. **Đọc bản đồ bằng cách đối chiếu các lớp.** Đặc điểm riêng của lớp thể hiện qua khác biệt giữa các lớp, còn tỷ phần tuyệt đối của cửa sổ chưa đủ. Khác biệt phù hợp với tiêu chuẩn ECG đã biết ở HYP và CD, phù hợp một phần ở MI và ít phù hợp ở STTC (Mục 4.10).
+2. **Bản đồ attribution tính theo bệnh nhân** bao phủ cả 2.146 ECG validation (10.730 bản đồ attribution). Bản đồ chia IG dương theo chuyển đạo và các cửa sổ cố định quanh đỉnh R. Chúng tôi tính *hệ số làm giàu* bằng tỷ phần attribution chia cho tỷ phần thời gian, ước lượng khoảng tin cậy bằng lấy mẫu lại (bootstrap) theo bệnh nhân và lấy trung bình các nhịp quanh đỉnh R (Mục 3.6 và 4.6).
+3. **Kiểm định độ trung thực.** Che cục bộ cho thấy IG trung thực ở mức yếu (Mục 4.7, Bảng 13). Một phép thử độc lập với gradient che từng cửa sổ trên mọi nhịp bằng hai cách điền. Đối chứng là cùng mặt nạ dịch vòng, khớp về thời lượng (Mục 3.7 và 4.8).
+4. **Sự phụ thuộc vào biên độ và ngẫu nhiên hóa tham số.** Từ công thức IG, chúng tôi chỉ ra vì sao baseline 0 ưu tiên mẫu có biên độ cao. Điều này có thể làm tăng tỷ phần QRS ở mọi lớp (Mục 3.5). Chúng tôi theo dõi thứ hạng mẫu, thứ hạng ô chuyển đạo × cửa sổ và hệ số làm giàu khi lần lượt ngẫu nhiên hóa các phần của mạng. Mốc so sánh là kết quả dùng riêng biên độ (Mục 3.7 và 4.9).
+5. **Đọc bản đồ bằng cách đối chiếu các lớp.** Đặc điểm riêng của lớp thể hiện qua khác biệt giữa các lớp, còn tỷ phần tuyệt đối của cửa sổ chưa đủ. Khác biệt phù hợp với tiêu chuẩn ECG đã biết ở HYP và CD, phù hợp một phần ở MI và ít phù hợp ở STTC (Mục 4.11).
 
 PTB-XL không có nhãn suy tim hay phân suất tống máu, nên bài này không dự đoán suy tim. Nhồi máu cơ tim (MI) và phì đại thất trái là hai trong số những bệnh lý nền thường gặp nhất của suy tim [1]. Các công cụ giải thích và kiểm chứng ở đây là cơ sở cho các bước nghiên cứu suy tim và tạo báo cáo trong Mục 6.
 
@@ -88,9 +88,25 @@ AI-ECG phát hiện được phân suất tống máu giảm [2]. Khi học từ
 
 ## 3. Phương pháp
 
+Các bước 00–04 chuẩn bị metadata, kiểm tra dạng sóng và xác minh các mảng dữ liệu theo tập. Các bước 05–06 huấn luyện và đánh giá bộ phân loại. Các bước 07–09 tính attribution, kiểm định lời giải thích bằng phép che cục bộ và phân tích lỗi dự đoán. Các bước 10–13 lập bản đồ attribution, kiểm định độ trung thực và đánh giá độ bền với nhiễu. Trình xem Streamlit hiển thị từng ECG cùng bằng chứng theo lớp.
+
+![Hình 1](figures/paper/pipeline.png)
+
+*Hình 1. Quy trình từ toàn bộ 21.799 ECG nguồn đến trình xem. Mũi tên liền chỉ một số quan hệ phụ thuộc giữa các tệp. Mũi tên nét đứt chỉ thứ tự chạy.*
+
 ### 3.1 Dữ liệu
 
-Chúng tôi dùng PTB-XL 1.0.3 [6] ở 100 Hz. Mỗi bản ghi là một ECG 10 giây, gồm 12 chuyển đạo (I, II, III, aVR, aVL, aVF, V1-V6), lưu dưới dạng mảng 12 × 1.000. Năm superclass chẩn đoán là NORM (bình thường), MI (nhồi máu cơ tim), STTC (biến đổi ST-T), CD (rối loạn dẫn truyền) và HYP (phì đại). Nhãn được lấy từ `scp_codes` và `scp_statements.csv`. Một bản ghi có thể mang nhiều nhãn (Bảng 1 liệt kê số ECG dương theo superclass và tập dữ liệu). Theo quyết định D1, một superclass được tính là dương kể cả khi độ tin cậy của mã SCP bằng 0. Chúng tôi loại 411 bản ghi không có superclass chẩn đoán theo quyết định D2. Dữ liệu được chia theo bệnh nhân như PTB-XL khuyến nghị. Fold 1-8 dùng để huấn luyện (17.084 ECG), fold 9 để validation (2.146) và fold 10 để test (2.158). Mỗi bệnh nhân chỉ có mặt trong một tập.
+#### 3.1.1 Nguồn dữ liệu và các biến
+
+Chúng tôi dùng PTB-XL 1.0.3 [6] ở 100 Hz. Mỗi bản ghi là một ECG 10 giây, gồm 12 chuyển đạo (I, II, III, aVR, aVL, aVF, V1-V6), lưu dưới dạng mảng 12 × 1.000.
+
+PhysioNet cung cấp hai phiên bản 100 Hz và 500 Hz của cùng bản ghi. Bộ dữ liệu gồm 21.799 ECG của 18.869 bệnh nhân. Mỗi dòng trong `ptbxl_database.csv` liên kết bản ghi với bệnh nhân, thông tin nhân khẩu học, chiều cao và cân nặng, mã chú giải, ghi chú khi thu tín hiệu, fold và đường dẫn đến dạng sóng. Danh mục `scp_statements.csv` cho biết ý nghĩa và nhóm chẩn đoán của từng mã.
+
+Nhiều bản ghi thiếu chiều cao và cân nặng. Mã tuổi 300 bảo mật tuổi thật của người trên 89 tuổi. Các trường chất lượng chứa ghi chú dạng văn bản tự do. Ô trống nghĩa là người chú giải không ghi nhận vấn đề nào. Mã chẩn đoán phản ánh chú giải trong báo cáo nguồn và chưa đủ để xác nhận chẩn đoán. Phụ lục G giải thích các trường dùng trong nghiên cứu.
+
+#### 3.1.2 Quyết định gán nhãn và làm sạch dữ liệu
+
+Năm superclass chẩn đoán là NORM (bình thường), MI (nhồi máu cơ tim), STTC (biến đổi ST-T), CD (rối loạn dẫn truyền) và HYP (phì đại). Nhãn được lấy từ `scp_codes` và `scp_statements.csv`. Một bản ghi có thể mang nhiều nhãn (Bảng 1 liệt kê số ECG dương theo superclass và tập dữ liệu). Theo quyết định D1, một superclass được tính là dương kể cả khi độ tin cậy của mã SCP bằng 0. Chúng tôi loại 411 bản ghi không có superclass chẩn đoán theo quyết định D2.
 
 **Bảng 1.** Số ECG dương theo superclass chẩn đoán và tập dữ liệu.
 
@@ -102,11 +118,37 @@ Chúng tôi dùng PTB-XL 1.0.3 [6] ở 100 Hz. Mỗi bản ghi là một ECG 10 
 | CD | 4.898 | 495 | 496 |
 | HYP | 2.649 | 268 | 262 |
 
+**Bảng 2.** Quy tắc gán nhãn, giữ lại ECG và chuẩn bị đầu vào cho mô hình.
+
+| Quyết định | Quy tắc | Ảnh hưởng |
+| --- | --- | --- |
+| D1 | Khi có mã chẩn đoán, superclass tương ứng nhận nhãn dương ngay cả khi độ tin cậy bằng 0, nghĩa là báo cáo không cung cấp ước lượng độ tin cậy. Để đối chiếu với phân tích trước, D1 còn đếm số ca dương ở ngưỡng độ tin cậy ≥ 30. | Bảng 1 ghi số ca dương. Chưa thống kê số ECG có nhãn thay đổi theo quy tắc này. |
+| D2 | Giữ mọi mã bản ghi nguồn trong metadata để có thể truy vết. Đánh dấu bản ghi thiếu superclass chẩn đoán bằng `included=False` và `exclusion_reason=no_superclass`. | Loại 411 ECG khỏi dữ liệu dùng cho mô hình. |
+| D3 | Dùng tín hiệu mV chưa lọc để có thể so sánh với benchmark và giữ lại nhiễu khi thu tín hiệu. Để đối chiếu, áp dụng bộ lọc thông dải Butterworth bậc 3, dải tần 0,5–40 Hz, không lệch pha trên một bản sao riêng. | Chưa thống kê. |
+| D4 | Loại dạng sóng không đọc được, sai quy cách header hoặc chứa giá trị không hữu hạn. Gắn cờ chuyển đạo phẳng, biên độ cực đoan, đoạn bằng, tín hiệu bị cắt ngọn và phương sai cao để giữ dạng sóng bất thường cho nghiên cứu. | Không loại ECG nào chỉ vì các cờ này. |
+| D5 | Với từng phiên bản tín hiệu, tính các tham số z-score riêng cho từng chuyển đạo trên tập huấn luyện. Áp dụng các tham số này cho mọi tập để tránh rò rỉ dữ liệu. | Chưa thống kê. |
+
+#### 3.1.3 Chia tập và kiểm soát rò rỉ dữ liệu
+
+Trước khi loại bản ghi, tập huấn luyện gồm 17.418 ECG của 15.023 bệnh nhân, tập validation gồm 2.183 ECG của 1.942 bệnh nhân và tập test gồm 2.198 ECG của 1.904 bệnh nhân.
+
+Dữ liệu được chia theo bệnh nhân như PTB-XL khuyến nghị. Fold 1-8 dùng để huấn luyện (17.084 ECG), fold 9 để validation (2.146) và fold 10 để test (2.158). Mỗi bệnh nhân chỉ có mặt trong một tập.
+
+Chúng tôi dùng trung bình và độ lệch chuẩn của từng chuyển đạo trên tập huấn luyện để chuẩn hóa ECG trên tập validation và tập test.
+
+![Hình 2](figures/paper/data_flow.png)
+
+*Hình 2. Các fold theo bệnh nhân của toàn bộ 21.799 ECG. Sau khi loại các bản ghi thiếu superclass chẩn đoán, còn 21.388 ECG trong các tập huấn luyện, validation và test.*
+
 ### 3.2 Tiền xử lý và mô hình
 
 Đầu vào là tín hiệu chưa lọc, đơn vị mV. Chúng tôi chuẩn hóa z-score riêng từng chuyển đạo bằng trung bình và độ lệch chuẩn của tập huấn luyện. Sau chuẩn hóa, giá trị 0 tương ứng với trung bình của chuyển đạo đó trên tập huấn luyện.
 
 ResNet1D [27] có khối đầu vào (stem) gồm tích chập với kích thước nhân 7 và bước trượt 2, chuẩn hóa theo lô, hàm kích hoạt tuyến tính chỉnh lưu (ReLU) và phép lấy cực đại theo vùng. Tiếp theo là bốn tầng phần dư, mỗi tầng hai khối cơ bản, lần lượt có 64, 128, 256 và 512 kênh. Mỗi tầng mới giảm một nửa chiều thời gian. Phần cuối gồm phép lấy trung bình toàn cục, dropout (tắt ngẫu nhiên) với tỷ lệ 0,2 và lớp tuyến tính cho năm logit. Mạng có 3.851.397 tham số.
+
+![Hình 3](figures/paper/resnet1d.png)
+
+*Hình 3. ResNet1D dùng cho 21.388 ECG được đưa vào nghiên cứu. Sơ đồ cho thấy một dạng sóng đã chuẩn hóa đi qua các tầng phần dư, phép lấy trung bình theo thời gian và lớp tuyến tính để tạo logit cho từng superclass.*
 
 ### 3.3 Huấn luyện, chọn ngưỡng và đánh giá
 
@@ -133,11 +175,11 @@ $$
 A_{\ell,t} = x_{\ell,t} \cdot \bar g_{\ell,t}, \qquad \bar g_{\ell,t} = \int_0^1 \partial_{\ell,t} f_c(\alpha x)\, d\alpha .
 $$
 
-Attribution bằng giá trị đầu vào nhân với gradient trung bình dọc đường tích phân. Trong không gian z-score, $x_{\ell,t}$ là độ lệch so với trung bình của chuyển đạo. Các độ lệch lớn nhất nằm ở phức bộ QRS. Trừ khi $\bar g$ ở các mẫu QRS nhỏ hơn một cách có hệ thống, khối lượng attribution sẽ bám theo biên độ. Ở các vùng biên độ thấp như đoạn PR và ST, những lệch nhỏ so với đường đẳng điện mới mang ý nghĩa lâm sàng. Khi các gradient trung bình dọc đường tích phân có độ lớn tương đương nhau, độ lệch đầu vào càng nhỏ thì độ lớn của attribution càng nhỏ. Vì vậy, các vùng này thường nhận ít attribution. Đây là đặc tính dự kiến của phương pháp chứ không phải lỗi triển khai, phù hợp với kết quả về ảnh hưởng của biên độ trong [23]. Vì vậy, chúng tôi thận trọng khi diễn giải tỷ phần tuyệt đối và đối chiếu kết quả giữa các lớp (Mục 4.10).
+Attribution bằng giá trị đầu vào nhân với gradient trung bình dọc đường tích phân. Trong không gian z-score, $x_{\ell,t}$ là độ lệch so với trung bình của chuyển đạo. Các độ lệch lớn nhất nằm ở phức bộ QRS. Trừ khi $\bar g$ ở các mẫu QRS nhỏ hơn một cách có hệ thống, khối lượng attribution sẽ bám theo biên độ. Ở các vùng biên độ thấp như đoạn PR và ST, những lệch nhỏ so với đường đẳng điện mới mang ý nghĩa lâm sàng. Khi các gradient trung bình dọc đường tích phân có độ lớn tương đương nhau, độ lệch đầu vào càng nhỏ thì độ lớn của attribution càng nhỏ. Vì vậy, các vùng này thường nhận ít attribution. Đây là đặc tính dự kiến của phương pháp chứ không phải lỗi triển khai, phù hợp với kết quả về ảnh hưởng của biên độ trong [23]. Vì vậy, chúng tôi thận trọng khi diễn giải tỷ phần tuyệt đối và đối chiếu kết quả giữa các lớp (Mục 4.11).
 
 ### 3.6 Bản đồ attribution (bước 10)
 
-**Các nhóm phân tích.** Một cặp (ECG, lớp) thuộc *nhóm được dự đoán dương* khi xác suất của lớp đạt ngưỡng đã chọn trên validation. Nếu đồng thời nhãn bằng 1, cặp đó thuộc *nhóm dương thật* (Bảng F1). Cả hai hình của bản đồ (Hình 3 và 4) dùng nhóm dương thật.
+**Các nhóm phân tích.** Một cặp (ECG, lớp) thuộc *nhóm được dự đoán dương* khi xác suất của lớp đạt ngưỡng đã chọn trên validation. Nếu đồng thời nhãn bằng 1, cặp đó thuộc *nhóm dương thật* (Bảng F1). Cả hai hình của bản đồ (Hình 10 và 11) dùng nhóm dương thật.
 
 **Đỉnh R và cửa sổ.** Chúng tôi phát hiện đỉnh R trên đường bao $e_t = \sum_\ell |x_{\ell,t} - \operatorname{median}(x_\ell)|$ bằng `scipy.signal.find_peaks`. Khoảng cách tối thiểu giữa hai đỉnh là 0,3 giây, với độ nổi $0{,}35\,(P_{99}(e) - \operatorname{median}(e))$. Quanh mỗi đỉnh, các cửa sổ cố định, tính bằng ms, gồm P [−250, −120), PR [−120, −50), QRS [−50, 60), ST [60, 180) và T [180, 400). Mỗi cửa sổ lấy đầu trái và bỏ đầu phải. Khi các nhịp chồng lấn, thứ tự ưu tiên là QRS > ST > PR > T > P. Những mẫu còn lại thuộc nhóm "khác". Các cửa sổ xấp xỉ pha tim nên không xác định ranh giới từng sóng.
 
@@ -161,6 +203,12 @@ trong đó $\bar s_{p,w}$ và $\bar\tau_{p,w}$ là các giá trị trung bình t
 
 ### 3.7 Kiểm định độ trung thực
 
+Hình 4 cho thấy mối liên hệ giữa bản đồ và các phép kiểm định độ trung thực trên tập validation với phép thử nhiễu trên tập test.
+
+![Hình 4](figures/paper/xai_audit.png)
+
+*Hình 4. Các ECG trên tập validation dùng để tính bản đồ IG theo lớp, lập bản đồ attribution theo bệnh nhân và kiểm định độ trung thực. Nhánh nét đứt chỉ phép thử nhiễu tổng hợp và mất chuyển đạo trên tập test.*
+
 **Bước 08. Che một cửa sổ cục bộ (đã hoàn tất).** Chúng tôi lấy mẫu 100 cặp từ nhóm được dự đoán dương trên validation. Với mỗi cặp, chúng tôi tìm cửa sổ 0,5 giây (50 mẫu, bước trượt 25 mẫu) có tổng attribution dương lớn nhất trên mọi chuyển đạo. Đối chứng là một cửa sổ ngẫu nhiên cùng độ dài, không chồng lấn. Khi che từng cửa sổ, chúng tôi đặt tín hiệu bằng 0 (trung bình huấn luyện) trên cả 12 chuyển đạo. Với mỗi bệnh nhân, chúng tôi lấy trung bình của mức giảm xác suất khi che cửa sổ attribution cao trừ mức giảm khi che đối chứng. Kiểm định hạng có dấu Wilcoxon một phía [39] so sánh chênh lệch này với 0.
 
 **Bước 11. Che theo cửa sổ với đối chứng khớp thời gian.** Phép thử dùng mọi cặp dương thật có ít nhất 3 nhịp được phát hiện và tỷ phần IG hữu hạn. Từng cửa sổ $w$ quanh đỉnh R được che *đồng thời trên tất cả các nhịp và chuyển đạo*. Hai cách điền tạo ra hai dạng đầu vào ngoài phân phối khác nhau. Cách `zero` điền 0, tức trung bình huấn luyện. Cách `interp` nội suy tuyến tính qua từng đoạn bị che, xóa hình dạng sóng nhưng giữ đường nền liên tục. Tác động được đo bằng mức giảm logit $\Delta_w = f_c(x) - f_c(\tilde x_w)$ vì xác suất gần 1 ở các cặp dương thật dễ bão hòa. Với mỗi cửa sổ, chúng tôi tạo năm *đối chứng khớp thời gian* bằng cách dịch vòng cùng mặt nạ một khoảng ngẫu nhiên. Số đoạn che và độ dài từng đoạn giữ nguyên, chỉ đổi pha trong chu kỳ. Chúng tôi so hệ số làm giàu IG với mức giảm vượt đối chứng $\Delta_w - \bar\Delta_w^{\text{ctrl}}$ và với giá trị này sau khi chia cho tỷ phần thời gian $\tau_w$. Chúng tôi báo cáo trung bình theo bệnh nhân, khoảng bootstrap theo bệnh nhân và kiểm định Wilcoxon một phía có hiệu chỉnh Holm [40] cho 60 phép thử cửa sổ × lớp × cách điền. Với mỗi cặp, hệ số Spearman ρ đo mức phù hợp thứ hạng giữa tỷ phần IG theo cửa sổ và mức giảm khi che. Phép so sánh tương tự theo chuyển đạo dùng mức giảm logit thô khi chỉ che một chuyển đạo trên toàn bộ bản ghi. Chúng tôi tính lại xác suất ban đầu ở độ chính xác float32 và đối chiếu với giá trị đã công bố (Mục 3.8).
@@ -183,13 +231,111 @@ Chúng tôi đo thay đổi macro AUROC và F1, tỷ lệ đổi quyết định
 
 ## 4. Kết quả
 
-### 4.1 Huấn luyện
+### 4.1 Phân tích dữ liệu khám phá
+
+#### 4.1.1 Phân bố và mất cân bằng nhãn
+
+Trong 21.799 ECG nguồn, 21.388 ECG có superclass chẩn đoán. Khi phân tích metadata, chúng tôi tính một lớp là dương nếu có mã chẩn đoán tương ứng, bất kể độ tin cậy của mã. Notebook phân tích khám phá đã loại các ECG có số đo cân nặng không hợp lệ nên số ECG ở mỗi lớp thấp hơn số liệu trong Bảng 1 tối đa 4 ECG (NORM có 9.510 ECG so với 9.514). Trên cả ba tập, NORM là nhãn thường gặp nhất và HYP là nhãn hiếm nhất.
+
+![Hình 5](eda/figures/metadata_eda/superclass_distribution.png)
+
+*Hình 5. Số ECG theo superclass chẩn đoán trong 21.380 ECG có nhãn mà notebook `notebooks/01_metadata_eda_v2.ipynb` giữ lại. Một ECG có thể xuất hiện ở nhiều cột.*
+
+**Ý nghĩa đối với mô hình.** Macro AUROC cho mỗi lớp trọng số bằng nhau. Chúng tôi chọn ngưỡng quyết định riêng cho từng lớp trên tập validation.
+
+#### 4.1.2 Cấu trúc đa nhãn và các nhãn đồng xuất hiện
+
+Phần lớn ECG có nhãn mang một hoặc hai superclass (Hình 6).
+
+![Hình 6](eda/figures/metadata_eda/superclass_multilabel_bar.png)
+
+*Hình 6. Số nhãn superclass chẩn đoán trên mỗi ECG trong 21.791 bản ghi mà notebook `notebooks/03_data_analyst.ipynb` thống kê. Cột không nhãn gồm 411 ECG không có nhãn superclass chẩn đoán.*
+
+**Bảng 3.** Số ECG theo số nhãn superclass trong Hình 6.
+
+| Số nhãn superclass trên mỗi ECG | Số ECG |
+| ---: | ---: |
+| 0 | 411 |
+| 1 | 16.237 |
+| 2 | 4.068 |
+| 3 | 918 |
+| 4 | 157 |
+| 5 | 0 |
+| **Tổng** | **21.791** |
+
+Notebook thống kê 21.791 trong tổng số 21.799 ECG nguồn, trong đó có 21.380 ECG có nhãn. Bước làm sạch trong `notebooks/01_metadata_eda_v2.ipynb` loại 8 ECG có nhãn do số đo cân nặng không hợp lệ, khớp với khoảng chênh này. Bản thân `notebooks/03_data_analyst.ipynb` không ghi lại bước loại này.
+
+Mỗi cặp trong Bảng 4 được đọc từ trái sang phải. Trong số ECG mang nhãn HYP, 57% cũng mang nhãn STTC. Tỷ lệ theo chiều ngược lại thấp hơn vì có nhiều ECG mang nhãn STTC hơn. Phì đại có thể làm thay đổi quá trình tái cực và gây biến đổi ST/T. Nhồi máu cũng có thể ảnh hưởng đến hệ dẫn truyền, phần nào giải thích sự đồng xuất hiện của MI và CD.
+
+**Bảng 4.** Tỷ lệ đồng xuất hiện có điều kiện trong các ECG có nhãn. Mẫu số của mỗi tỷ lệ là số ECG mang nhãn thứ nhất.
+
+| Nhãn thứ nhất | Nhãn đi kèm | Tỷ lệ |
+| --- | --- | ---: |
+| HYP | STTC | 57% |
+| CD | MI | 36,6% |
+| MI | CD | 32,8% |
+| HYP | MI | 30,9% |
+| STTC | HYP | 28,8% |
+
+**Ý nghĩa đối với mô hình.** Hàm sigmoid riêng cho từng superclass và hàm mất mát entropy chéo nhị phân (BCE) cho phép dự đoán nhiều nhãn dương trên cùng ECG. Bản đồ attribution đối chiếu từng lớp với NORM. Các nhóm được so sánh có thể có ECG chung.
+
+#### 4.1.3 Bệnh nhân và các lần ghi lặp lại
+
+**Bảng 5.** Số lần ghi ECG của 18.869 bệnh nhân trong toàn bộ PTB-XL.
+
+| Số bản ghi mỗi bệnh nhân | Số bệnh nhân |
+| --- | ---: |
+| Một | 16.758 |
+| Nhiều | 2.111 |
+
+Một bệnh nhân có nhiều nhất 10 ECG. Nếu mỗi ECG có trọng số như nhau, bệnh nhân được ghi nhiều lần sẽ ảnh hưởng nhiều hơn đến ước lượng.
+
+**Ý nghĩa đối với mô hình.** Chúng tôi giữ mỗi bệnh nhân trong một tập và lấy trung bình trong từng bệnh nhân trước khi ước lượng các giá trị trên bản đồ theo lớp.
+
+#### 4.1.4 Đặc điểm nhân khẩu học và dữ liệu thiếu
+
+Trước khi loại bản ghi, tuổi trung vị trên các ECG lần lượt là 61, 62 và 63 tuổi ở tập huấn luyện, validation và test sau khi tách riêng mã bảo mật 300. Tỷ lệ ECG của bệnh nhân nam trong các tập tương ứng là 52,18%, 51,90% và 51,50%. Trong các bản ghi có nhãn, các superclass bất thường nhìn chung xuất hiện nhiều hơn ở nhóm tuổi cao hơn (Hình 7). Kết quả EDA trên metadata cho thấy tỷ lệ MI và CD ở nữ cao hơn, nhưng chưa hiệu chỉnh theo tuổi. Trong toàn bộ 21.799 ECG, 68,01% thiếu chiều cao và 56,78% thiếu cân nặng.
+
+![Hình 7](eda/figures/metadata_eda/superclass_age_group.png)
+
+*Hình 7. Tỷ lệ ECG mang từng superclass trong mỗi nhóm tuổi tại thời điểm ghi ECG. Notebook `notebooks/03_data_analyst.ipynb` phân nhóm theo tuổi trên 21.380 ECG có nhãn và dùng số ECG trong từng nhóm làm mẫu số.*
+
+**Ý nghĩa đối với mô hình.** Bộ phân loại chỉ dùng dạng sóng. Chúng tôi dùng tuổi và giới để đánh giá AUROC theo nhóm trên tập test ở Phụ lục D.
+
+#### 4.1.5 Chú giải chất lượng tín hiệu
+
+Bốn trường về quá trình thu tín hiệu ghi nhận trôi đường nền, nhiễu tĩnh, nhiễu từng đợt và vấn đề ở điện cực. Bảng 6 đếm các ghi chú khác rỗng trong các ECG mang nhãn NORM. Ô trống chưa đủ để kết luận về chất lượng dạng sóng. Khi kiểm tra dạng sóng, chúng tôi ghi nhận chuyển đạo V5 của ECG 12722 trên tập huấn luyện phẳng suốt bản ghi.
+
+**Bảng 6.** Ghi chú về quá trình thu tín hiệu trong toàn bộ 9.514 ECG mang nhãn NORM.
+
+| Trường | Số ECG có ghi chú / số ECG mang nhãn NORM | Tỷ lệ |
+| --- | ---: | ---: |
+| `baseline_drift` | 769/9.514 | 8,08% |
+| `static_noise` | 1.278/9.514 | 13,43% |
+
+**Ý nghĩa đối với mô hình.** Theo D3 và D4, chúng tôi giữ các ECG hợp lệ, đọc được dù có nhiễu hoặc chuyển đạo phẳng. Bước 13 kiểm tra ảnh hưởng của nhiễu tổng hợp và mất chuyển đạo đến dự đoán và IG.
+
+#### 4.1.6 Tổng hợp phát hiện và quyết định
+
+**Bảng 7.** Mối liên hệ giữa kết quả khám phá dữ liệu với thiết kế và đánh giá mô hình.
+
+| Phát hiện từ EDA | Bằng chứng | Quyết định trong nghiên cứu |
+| --- | --- | --- |
+| Tần suất các superclass khác nhau | NORM thường gặp nhất và HYP hiếm nhất (Bảng 1). | Báo cáo macro AUROC và chọn ngưỡng riêng cho từng lớp. |
+| Các nhãn đồng xuất hiện | STTC thường đi kèm HYP (Bảng 4). | Huấn luyện bằng BCE và đối chiếu các ước lượng trên bản đồ với NORM. |
+| Một số bệnh nhân có nhiều ECG | Bảng 5 thống kê số bệnh nhân theo số lần ghi. | Chia tập và tính trọng số cho bản đồ theo bệnh nhân. |
+| Đặc điểm nhân khẩu học thay đổi và số đo còn thiếu | Tuổi trung vị khác nhau giữa các tập. Nhiều ECG thiếu chiều cao và cân nặng. | Dùng dạng sóng làm đầu vào và đánh giá AUROC theo tuổi và giới. |
+| ECG mang nhãn bình thường vẫn có thể có ghi chú về thu tín hiệu | Bảng 6 thống kê ghi chú trôi đường nền và nhiễu tĩnh trong nhóm NORM. | Giữ ECG được gắn cờ và kiểm tra độ bền với nhiễu. |
+
+**Ý nghĩa đối với mô hình.** Mỗi dự đoán ứng với một ECG. Khi đánh giá và giải thích dự đoán, chúng tôi chia tập và tính trọng số cho bản đồ theo bệnh nhân để tính đến các lần ghi lặp lại.
+
+### 4.2 Huấn luyện
 
 Huấn luyện dừng sau 22 epoch. Macro AUROC validation cao nhất (0,930) ở epoch 12 nên chúng tôi chọn checkpoint này. Sau epoch 12, hàm mất mát trên tập huấn luyện tiếp tục giảm (0,223 → 0,073) trong khi trên validation lại tăng (0,276 → 0,478). Dừng sớm và chọn checkpoint đã hạn chế hiện tượng quá khớp này (Bảng A1). Huấn luyện mất 72 giây trên RTX 3090.
 
-### 4.2 Hiệu năng phân loại (RQ1)
+### 4.3 Hiệu năng phân loại (RQ1)
 
-**Bảng 2.** Kết quả trên tập test (2.158 ECG, chỉ dùng một lần). Ngưỡng được chọn trên tập validation. Hamming loss bằng 0,121.
+**Bảng 8.** Kết quả trên tập test (2.158 ECG, chỉ dùng một lần). Ngưỡng được chọn trên tập validation. Hamming loss bằng 0,121.
 
 | Lớp | Ngưỡng | AUROC | AUPRC | F1 | Precision | Recall | Ca dương |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -200,9 +346,9 @@ Huấn luyện dừng sau 22 epoch. Macro AUROC validation cao nhất (0,930) �
 | HYP | 0,20 | 0,905 | 0,669 | 0,602 | 0,570 | 0,637 | 262 |
 | **Macro** | | **0,925** | **0,820** | **0,741** | | |  |
 
-Macro AUROC đạt 0,930 trên validation và 0,925 trên test (xem so sánh với benchmark ở Bảng 3). Xét khả năng phân biệt, việc chọn checkpoint chưa cho thấy dấu hiệu quá khớp rõ rệt trên validation (AUROC không phụ thuộc vào ngưỡng). Chúng tôi tính lại các chỉ số test trong Bảng 2 một cách độc lập từ các dự đoán đã lưu và thu được kết quả khớp hoàn toàn.
+Macro AUROC đạt 0,930 trên validation và 0,925 trên test (xem so sánh với benchmark ở Bảng 9). Xét khả năng phân biệt, việc chọn checkpoint chưa cho thấy dấu hiệu quá khớp rõ rệt trên validation (AUROC không phụ thuộc vào ngưỡng). Chúng tôi tính lại các chỉ số test trong Bảng 8 một cách độc lập từ các dự đoán đã lưu và thu được kết quả khớp hoàn toàn.
 
-**Bảng 3.** So sánh với benchmark PTB-XL [7] cho bài toán phân loại theo nhóm chẩn đoán chính ở 100 Hz, dùng macro AUROC trên test. Các nghiên cứu khác nhau về cách huấn luyện, xử lý nhãn và số lần chạy, nên đây là so sánh không kiểm soát các yếu tố đó.
+**Bảng 9.** So sánh với benchmark PTB-XL [7] cho bài toán phân loại theo nhóm chẩn đoán chính ở 100 Hz, dùng macro AUROC trên test. Các nghiên cứu khác nhau về cách huấn luyện, xử lý nhãn và số lần chạy, nên đây là so sánh không kiểm soát các yếu tố đó.
 
 | Mô hình | Macro AUROC |
 | --- | --- |
@@ -215,23 +361,23 @@ Macro AUROC đạt 0,930 trên validation và 0,925 trên test (xem so sánh v�
 
 HYP khó phân loại nhất, có ít ca dương nhất, AUPRC thấp nhất (0,669) và ngưỡng thấp nhất (0,20). Mô hình dự đoán dư NORM (195 dương giả so với 92 âm giả) và STTC (182 so với 95). Với CD, mô hình bỏ sót nhiều hơn dự đoán dư (140 âm giả so với 100 dương giả). Tổng cộng, 858 trong 2.158 ECG test (39,8%) có ít nhất một nhãn sai. Mô hình phát hiện MI ở nam tốt hơn ở nữ (F1 đạt 0,773 so với 0,704, xem AUROC theo nhóm ở Bảng D1). Hiệu năng giảm ở bệnh nhân từ 80 tuổi đối với MI, STTC và HYP. Một số nhóm có dưới 40 ca dương, nên chưa thể kết luận chắc chắn về các khác biệt này.
 
-### 4.3 Bản đồ nhiệt của từng ECG
+### 4.4 Bản đồ nhiệt của từng ECG
 
-Hình 1 cho thấy một ECG validation được dự đoán là MI (p = 0,994). Attribution dương bám theo phức bộ QRS ở mọi nhịp, mạnh nhất tại II, III, aVF và V1-V3. Hình 2 là ECG được dự đoán NORM (p = 0,999). Một trong những vùng IG gán attribution mạnh nhất lại là bước nhảy đường nền ở V2. Bản đồ nhiệt riêng lẻ có thể trông thuyết phục ngay cả khi làm nổi bật nhiễu. Vì vậy chúng tôi phân tích attribution trên toàn bộ tập validation.
+Hình 8 cho thấy một ECG validation được dự đoán là MI (p = 0,994). Attribution dương bám theo phức bộ QRS ở mọi nhịp, mạnh nhất tại II, III, aVF và V1-V3. Hình 9 là ECG được dự đoán NORM (p = 0,999). Một trong những vùng IG gán attribution mạnh nhất lại là bước nhảy đường nền ở V2. Bản đồ nhiệt riêng lẻ có thể trông thuyết phục ngay cả khi làm nổi bật nhiễu. Vì vậy chúng tôi phân tích attribution trên toàn bộ tập validation.
 
-![Hình 1](figures/results/val_00184_mi.png)
+![Hình 8](figures/results/val_00184_mi.png)
 
-*Hình 1. IG của ECG validation 184, lớp MI (p = 0,994). Màu đỏ thể hiện đóng góp làm tăng logit MI, màu xanh làm giảm logit.*
+*Hình 8. IG của ECG validation 184, lớp MI (p = 0,994). Màu đỏ thể hiện đóng góp làm tăng logit MI, màu xanh làm giảm logit.*
 
-![Hình 2](figures/results/val_00062_norm.png)
+![Hình 9](figures/results/val_00062_norm.png)
 
-*Hình 2. IG của ECG validation 62, lớp NORM (p = 0,999). Nhiễu đường nền ở V2 (0,3-1,3 giây) nhận attribution mạnh.*
+*Hình 9. IG của ECG validation 62, lớp NORM (p = 0,999). Nhiễu đường nền ở V2 (0,3-1,3 giây) nhận attribution mạnh.*
 
-### 4.4 Độ bao phủ của bản đồ
+### 4.5 Độ bao phủ của bản đồ
 
-Bản đồ bao phủ toàn bộ 2.146 ECG validation. Bộ phát hiện tìm thấy ít nhất 3 nhịp ở mỗi ECG. Nhịp tim trung vị là 72,6 nhịp/phút. Hệ số biến thiên khoảng RR tính theo từng cặp có trung vị 0,028. Có 2.979 cặp được dự đoán dương và 2.267 cặp dương thật (Bảng 4). Mọi cặp đều có khối lượng attribution dương khác 0 nên không phải loại cặp nào.
+Bản đồ bao phủ toàn bộ 2.146 ECG validation. Bộ phát hiện tìm thấy ít nhất 3 nhịp ở mỗi ECG. Nhịp tim trung vị là 72,6 nhịp/phút. Hệ số biến thiên khoảng RR tính theo từng cặp có trung vị 0,028. Có 2.979 cặp được dự đoán dương và 2.267 cặp dương thật (Bảng 10). Mọi cặp đều có khối lượng attribution dương khác 0 nên không phải loại cặp nào.
 
-**Bảng 4.** Độ bao phủ của bản đồ theo superclass và nhóm phân tích trên tập validation.
+**Bảng 10.** Độ bao phủ của bản đồ theo superclass và nhóm phân tích trên tập validation.
 
 | Lớp | Cặp dương thật | Bệnh nhân (dương thật) | Cặp được dự đoán dương | Bệnh nhân (được dự đoán dương) |
 | --- | --- | --- | --- | --- |
@@ -241,11 +387,11 @@ Bản đồ bao phủ toàn bộ 2.146 ECG validation. Bộ phát hiện tìm th
 | CD | 378 | 338 | 461 | 407 |
 | HYP | 176 | 161 | 304 | 280 |
 
-### 4.5 Mô hình dựa vào vùng nào? (RQ2)
+### 4.6 Mô hình dựa vào vùng nào? (RQ2)
 
-**Tỷ phần và hệ số làm giàu theo cửa sổ.** Bảng 5 trình bày tỷ phần IG dương, tỷ phần thời gian và hệ số làm giàu cho từng cửa sổ. Các giá trị tính theo bệnh nhân, kèm khoảng tin cậy 95% của hệ số làm giàu từ bootstrap theo bệnh nhân.
+**Tỷ phần và hệ số làm giàu theo cửa sổ.** Bảng 11 trình bày tỷ phần IG dương, tỷ phần thời gian và hệ số làm giàu cho từng cửa sổ. Các giá trị tính theo bệnh nhân, kèm khoảng tin cậy 95% của hệ số làm giàu từ bootstrap theo bệnh nhân.
 
-**Bảng 5.** Nhóm dương thật. *s* là tỷ phần IG dương, *τ* là tỷ phần thời gian, *E* là hệ số làm giàu [khoảng tin cậy 95%].
+**Bảng 11.** Nhóm dương thật. *s* là tỷ phần IG dương, *τ* là tỷ phần thời gian, *E* là hệ số làm giàu [khoảng tin cậy 95%].
 
 | Lớp | Cửa sổ | s | τ | E [khoảng tin cậy 95%] |
 | --- | --- | --- | --- | --- |
@@ -282,9 +428,9 @@ Bản đồ bao phủ toàn bộ 2.146 ECG validation. Bộ phát hiện tìm th
 
 QRS có hệ số làm giàu 2,7-4,0 ở mọi lớp, kể cả NORM. Ngoài QRS, chỉ T ở NORM có hệ số trên 1 (1,20). Các khoảng tin cậy đều hẹp hơn 0,25. Độ chính xác này mô tả ước lượng *attribution của mô hình*, không cho biết độ chính xác lâm sàng. Nhóm được dự đoán dương có thêm các cặp dương giả nhưng cho giá trị gần như giống hệt (Bảng B1). Như vậy, việc tính cả các dự đoán sai không làm thay đổi kiểu phân bố quan sát được.
 
-**Chuyển đạo.** Bảng 6 liệt kê ba chuyển đạo có tỷ phần lớn nhất. Nếu bằng nhau theo số đã làm tròn trong bảng, tất cả chuyển đạo đồng hạng đều được liệt kê. Bảng cũng cho biết các ô chuyển đạo × cửa sổ có tỷ phần cao nhất. Bảng C1 liệt kê tỷ phần của tất cả các chuyển đạo.
+**Chuyển đạo.** Bảng 12 liệt kê ba chuyển đạo có tỷ phần lớn nhất. Nếu bằng nhau theo số đã làm tròn trong bảng, tất cả chuyển đạo đồng hạng đều được liệt kê. Bảng cũng cho biết các ô chuyển đạo × cửa sổ có tỷ phần cao nhất. Bảng C1 liệt kê tỷ phần của tất cả các chuyển đạo.
 
-**Bảng 6.** Tỷ phần IG dương theo chuyển đạo ở nhóm dương thật, tính theo bệnh nhân. Tổng trên 12 chuyển đạo bằng 1. Nếu phân bố đều, mỗi chuyển đạo có tỷ phần 0,083.
+**Bảng 12.** Tỷ phần IG dương theo chuyển đạo ở nhóm dương thật, tính theo bệnh nhân. Tổng trên 12 chuyển đạo bằng 1. Nếu phân bố đều, mỗi chuyển đạo có tỷ phần 0,083.
 
 | Lớp | Chuyển đạo đứng đầu (tỷ phần) | Ô có đóng góp lớn nhất (tỷ phần) |
 | --- | --- | --- |
@@ -294,19 +440,19 @@ QRS có hệ số làm giàu 2,7-4,0 ở mọi lớp, kể cả NORM. Ngoài QRS
 | CD | V1 0,136, aVF 0,105, III 0,104 | V1-QRS 0,078, III-QRS 0,061, aVF-QRS 0,056 |
 | HYP | V5 0,138, V1 0,121, V6 0,100 | V5-QRS 0,065, V1-QRS 0,055, V6-QRS 0,036 |
 
-![Hình 3](figures/results/val_atlas.png)
+![Hình 10](figures/results/val_atlas.png)
 
-*Hình 3. Bản đồ attribution của 2.267 cặp dương thật từ 1.865 trong 2.146 ECG validation. Mỗi ô là tỷ phần IG dương trung bình theo bệnh nhân ở một chuyển đạo (hàng) và một cửa sổ quanh R (cột). Mọi biểu đồ dùng chung thang màu.*
+*Hình 10. Bản đồ attribution của 2.267 cặp dương thật từ 1.865 trong 2.146 ECG validation. Mỗi ô là tỷ phần IG dương trung bình theo bệnh nhân ở một chuyển đạo (hàng) và một cửa sổ quanh R (cột). Mọi biểu đồ dùng chung thang màu.*
 
-**Đường cong theo nhịp.** Mọi lớp đều đạt cực đại tại đỉnh R (0 ms, Hình 4). Đỉnh cao nhất ở NORM (0,143 khối lượng của đường cong trong khoảng 10 ms) và MI (0,125), thấp nhất và rộng nhất ở CD (0,073). Ở CD, đường cong nằm trên nửa độ cao đỉnh từ −20 đến +40 ms. Ở MI và HYP, khoảng này từ −10 đến +10 ms. Sau QRS có các đỉnh phụ ở NORM tại +260 ms (0,030), STTC tại +190 ms (0,020) và HYP tại +210 ms (0,018). MI và CD hầu như không có đỉnh phụ (dưới 0,009).
+**Đường cong theo nhịp.** Mọi lớp đều đạt cực đại tại đỉnh R (0 ms, Hình 11). Đỉnh cao nhất ở NORM (0,143 khối lượng của đường cong trong khoảng 10 ms) và MI (0,125), thấp nhất và rộng nhất ở CD (0,073). Ở CD, đường cong nằm trên nửa độ cao đỉnh từ −20 đến +40 ms. Ở MI và HYP, khoảng này từ −10 đến +10 ms. Sau QRS có các đỉnh phụ ở NORM tại +260 ms (0,030), STTC tại +190 ms (0,020) và HYP tại +210 ms (0,018). MI và CD hầu như không có đỉnh phụ (dưới 0,009).
 
-![Hình 4](figures/results/val_beat.png)
+![Hình 11](figures/results/val_beat.png)
 
-*Hình 4. IG dương trung bình theo nhịp quanh đỉnh R trong nhóm dương thật. Các số trong chú giải là số bệnh nhân.*
+*Hình 11. IG dương trung bình theo nhịp quanh đỉnh R trong nhóm dương thật. Các số trong chú giải là số bệnh nhân.*
 
-### 4.6 Độ trung thực cục bộ (RQ3, bước 08)
+### 4.7 Độ trung thực cục bộ (RQ3, bước 08)
 
-**Bảng 7.** Phép thử che ở bước 08 trên các cặp được dự đoán dương trong tập validation.
+**Bảng 13.** Phép thử che ở bước 08 trên các cặp được dự đoán dương trong tập validation.
 
 | Đại lượng | Giá trị |
 | --- | --- |
@@ -319,11 +465,11 @@ QRS có hệ số làm giàu 2,7-4,0 ở mọi lớp, kể cả NORM. Ngoài QRS
 
 Khi xét riêng từng lớp (10-30 cặp mỗi lớp, chỉ mang tính mô tả), cửa sổ attribution cao làm xác suất giảm nhiều hơn đối chứng ở 90% cặp HYP, 80% cặp NORM và CD, 67% cặp STTC và 61% cặp MI.
 
-### 4.7 Che theo cửa sổ (RQ3, bước 11)
+### 4.8 Che theo cửa sổ (RQ3, bước 11)
 
 Cả 2.267 trong 2.267 cặp dương thật trên validation đều đủ điều kiện cho cả hai cách điền và năm đối chứng mỗi mặt nạ (1.865 ECG, 1.689 bệnh nhân, không loại cặp nào). Phép thử chạy ở commit `6793ad9d6` trên nhánh `develop`, dùng CUDA với float32 và tắt TF32. Chênh lệch xác suất tuyệt đối lớn nhất là 3,6 × 10⁻⁴, trong dung sai 10⁻³.
 
-**Bảng 8.** Mức giảm logit vượt đối chứng trung bình theo bệnh nhân [khoảng tin cậy 95% từ bootstrap theo bệnh nhân]. Chữ đậm đánh dấu kết quả có p < 0,05 theo kiểm định Wilcoxon một phía sau hiệu chỉnh Holm cho 60 phép thử.
+**Bảng 14.** Mức giảm logit vượt đối chứng trung bình theo bệnh nhân [khoảng tin cậy 95% từ bootstrap theo bệnh nhân]. Chữ đậm đánh dấu kết quả có p < 0,05 theo kiểm định Wilcoxon một phía sau hiệu chỉnh Holm cho 60 phép thử.
 
 | Lớp | Cách điền | Cặp / bệnh nhân | P | PR | QRS | ST | T | khác |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -338,7 +484,7 @@ Cả 2.267 trong 2.267 cặp dương thật trên validation đều đủ điề
 | HYP | zero | 176 / 161 | −0,46 [−0,54 đến −0,37] | −0,37 [−0,45 đến −0,30] | **2,87 [2,64 đến 3,13]** | −0,29 [−0,39 đến −0,19] | −1,01 [−1,15 đến −0,89] | −1,02 [−1,15 đến −0,90] |
 | HYP | interp | 176 / 161 | −0,39 [−0,48 đến −0,30] | −0,41 [−0,48 đến −0,34] | **2,77 [2,49 đến 3,02]** | −0,60 [−0,68 đến −0,51] | −1,36 [−1,50 đến −1,23] | −0,92 [−1,06 đến −0,79] |
 
-**Bảng 9.** Mức phù hợp thứ hạng Spearman giữa tỷ phần IG và mức giảm khi che, tính cho từng cặp. Mỗi ô ghi trung vị ρ. Trong ngoặc là tỷ lệ cặp có ρ > 0 và giá trị p của kiểm định Wilcoxon một phía.
+**Bảng 15.** Mức phù hợp thứ hạng Spearman giữa tỷ phần IG và mức giảm khi che, tính cho từng cặp. Mỗi ô ghi trung vị ρ. Trong ngoặc là tỷ lệ cặp có ρ > 0 và giá trị p của kiểm định Wilcoxon một phía.
 
 | Lớp | Cửa sổ, điền zero | Cửa sổ, điền interp | 12 chuyển đạo |
 | --- | --- | --- | --- |
@@ -348,19 +494,19 @@ Cả 2.267 trong 2.267 cặp dương thật trên validation đều đủ điề
 | CD | 0,66 (0,97; p = 7 × 10⁻⁵⁴) | 0,60 (0,97; p = 3 × 10⁻⁵⁵) | 0,59 (0,98; p = 9 × 10⁻⁵⁷) |
 | HYP | 0,60 (0,94; p = 10⁻²⁶) | 0,26 (0,83; p = 8 × 10⁻²¹) | 0,65 (0,97; p = 6 × 10⁻²⁷) |
 
-![Hình 5](figures/results/val_window.png)
+![Hình 12](figures/results/val_window.png)
 
-*Hình 5. Mức giảm logit vượt đối chứng trên các cặp dương thật của tập validation. Giá trị này bằng mức giảm khi che một cửa sổ trên mọi nhịp và chuyển đạo trừ mức giảm trung bình của năm đối chứng khớp thời gian. Các cột thể hiện trung bình theo bệnh nhân với khoảng tin cậy 95% từ bootstrap theo bệnh nhân. Chú giải ghi số bệnh nhân.*
+*Hình 12. Mức giảm logit vượt đối chứng trên các cặp dương thật của tập validation. Giá trị này bằng mức giảm khi che một cửa sổ trên mọi nhịp và chuyển đạo trừ mức giảm trung bình của năm đối chứng khớp thời gian. Các cột thể hiện trung bình theo bệnh nhân với khoảng tin cậy 95% từ bootstrap theo bệnh nhân. Chú giải ghi số bệnh nhân.*
 
-Hình 5 cho thấy với cả hai cách điền, chỉ QRS có mức giảm vượt đối chứng dương ở mọi lớp (0,98-3,25 đơn vị logit, p sau hiệu chỉnh Holm ≤ 7,3 × 10⁻²⁶, 79-99% số cặp có chênh lệch dương). Sau chuẩn hóa theo thời gian, chênh lệch dao động từ 7,2 đến 24,1. Với điền 0 và nội suy, các giá trị tương ứng là 20,8 và 19,8 ở NORM, 11,4 và 12,3 ở MI, 10,0 và 7,2 ở STTC, 20,6 và 24,1 ở CD, 22,7 và 21,8 ở HYP. Che mọi nhịp loại bỏ thông tin lặp lại giữa các nhịp. Khi điền 0, che QRS làm logit giảm thô 1,57-4,09 đơn vị. Bước 08 đo mức giảm xác suất 0,028 khi chỉ che một cửa sổ 0,5 giây.
+Hình 12 cho thấy với cả hai cách điền, chỉ QRS có mức giảm vượt đối chứng dương ở mọi lớp (0,98-3,25 đơn vị logit, p sau hiệu chỉnh Holm ≤ 7,3 × 10⁻²⁶, 79-99% số cặp có chênh lệch dương). Sau chuẩn hóa theo thời gian, chênh lệch dao động từ 7,2 đến 24,1. Với điền 0 và nội suy, các giá trị tương ứng là 20,8 và 19,8 ở NORM, 11,4 và 12,3 ở MI, 10,0 và 7,2 ở STTC, 20,6 và 24,1 ở CD, 22,7 và 21,8 ở HYP. Che mọi nhịp loại bỏ thông tin lặp lại giữa các nhịp. Khi điền 0, che QRS làm logit giảm thô 1,57-4,09 đơn vị. Bước 08 đo mức giảm xác suất 0,028 khi chỉ che một cửa sổ 0,5 giây.
 
-Riêng NORM còn có mức giảm vượt đối chứng dương ở T (sau chuẩn hóa theo thời gian là 9,6 khi điền 0 và 12,3 khi nội suy). Với nội suy, T có chênh lệch tuyệt đối lớn hơn QRS (2,88 so với 2,49), còn QRS đứng cao hơn sau chuẩn hóa theo thời gian (19,8 so với 12,3). Ở cả STTC và HYP, mức giảm khi che ST hoặc T đều thấp hơn đối chứng. Chênh lệch dương ở QRS của HYP phù hợp với tiêu chuẩn điện thế. CD có chênh lệch QRS lớn nhất khi nội suy, phù hợp với QRS rộng hoặc bất thường. Ở MI, chỉ QRS vượt đối chứng, phù hợp với nhồi máu cơ tim đã hình thành. Trung vị ρ theo cửa sổ dương ở mọi lớp (Bảng 9). MI thấp nhất khi điền 0 (0,26). STTC thấp nhất khi nội suy (0,14 so với 0,26 ở MI). Trung vị ρ theo chuyển đạo dao động từ 0,38 đến 0,65. Mọi kiểm định theo cửa sổ và chuyển đạo đều cho p < 10⁻¹⁴.
+Riêng NORM còn có mức giảm vượt đối chứng dương ở T (sau chuẩn hóa theo thời gian là 9,6 khi điền 0 và 12,3 khi nội suy). Với nội suy, T có chênh lệch tuyệt đối lớn hơn QRS (2,88 so với 2,49), còn QRS đứng cao hơn sau chuẩn hóa theo thời gian (19,8 so với 12,3). Ở cả STTC và HYP, mức giảm khi che ST hoặc T đều thấp hơn đối chứng. Chênh lệch dương ở QRS của HYP phù hợp với tiêu chuẩn điện thế. CD có chênh lệch QRS lớn nhất khi nội suy, phù hợp với QRS rộng hoặc bất thường. Ở MI, chỉ QRS vượt đối chứng, phù hợp với nhồi máu cơ tim đã hình thành. Trung vị ρ theo cửa sổ dương ở mọi lớp (Bảng 15). MI thấp nhất khi điền 0 (0,26). STTC thấp nhất khi nội suy (0,14 so với 0,26 ở MI). Trung vị ρ theo chuyển đạo dao động từ 0,38 đến 0,65. Mọi kiểm định theo cửa sổ và chuyển đạo đều cho p < 10⁻¹⁴.
 
-### 4.8 Kiểm tra bằng ngẫu nhiên hóa tham số (RQ3, bước 12)
+### 4.9 Kiểm tra bằng ngẫu nhiên hóa tham số (RQ3, bước 12)
 
 Bước 12 bao phủ cả 2.267 trong 2.267 cặp (ECG, lớp) dương thật đủ điều kiện trên tập validation. Đây chính là các cặp của bước 11 (1.865 ECG, 1.689 bệnh nhân, không loại cặp nào).
 
-**Bảng 10.** Tương quan Spearman giữa độ lớn attribution ở từng mẫu và độ lớn IG đã lưu (`rho_abs`). Bảng ghi trung vị [tứ phân vị q25; q75] trên các cặp.
+**Bảng 16.** Tương quan Spearman giữa độ lớn attribution ở từng mẫu và độ lớn IG đã lưu (`rho_abs`). Bảng ghi trung vị [tứ phân vị q25; q75] trên các cặp.
 
 | Lớp | Cặp / bệnh nhân | trained_recomputed | head | stage4 | stage3 | stage2 | stage1 | stem | amplitude |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -370,7 +516,7 @@ Bước 12 bao phủ cả 2.267 trong 2.267 cặp (ECG, lớp) dương thật đ
 | CD | 378 / 338 | 1,00 [1,00; 1,00] | 0,61 [0,58; 0,64] | 0,57 [0,55; 0,59] | 0,55 [0,52; 0,57] | 0,54 [0,51; 0,56] | 0,54 [0,52; 0,57] | 0,53 [0,50; 0,55] | 0,68 [0,65; 0,70] |
 | HYP | 176 / 161 | 1,00 [1,00; 1,00] | 0,60 [0,57; 0,63] | 0,58 [0,55; 0,61] | 0,55 [0,52; 0,58] | 0,55 [0,51; 0,58] | 0,55 [0,51; 0,58] | 0,52 [0,48; 0,55] | 0,69 [0,65; 0,72] |
 
-**Bảng 11.** Hệ số làm giàu của từng cửa sổ theo mốc tham chiếu, tính trung bình theo bệnh nhân [khoảng tin cậy 95% từ bootstrap theo bệnh nhân ở bước 12].
+**Bảng 17.** Hệ số làm giàu của từng cửa sổ theo mốc tham chiếu, tính trung bình theo bệnh nhân [khoảng tin cậy 95% từ bootstrap theo bệnh nhân ở bước 12].
 
 | Lớp | Cửa sổ | trained | head | stage4 | stem | amplitude |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -390,7 +536,7 @@ Bước 12 bao phủ cả 2.267 trong 2.267 cặp (ECG, lớp) dương thật đ
 | HYP | ST | 0,93 [0,87 đến 0,98] | 0,98 [0,93 đến 1,05] | 0,77 [0,73 đến 0,81] | 0,76 [0,73 đến 0,79] | 0,85 [0,82 đến 0,87] |
 | HYP | T | 0,93 [0,89 đến 0,97] | 0,87 [0,81 đến 0,95] | 0,96 [0,93 đến 0,99] | 0,77 [0,73 đến 0,80] | 0,87 [0,83 đến 0,90] |
 
-**Bảng 12.** Hệ số làm giàu của cửa sổ QRS tại từng mức ngẫu nhiên hóa, tính trung bình theo bệnh nhân [khoảng tin cậy 95% từ bootstrap theo bệnh nhân ở bước 12].
+**Bảng 18.** Hệ số làm giàu của cửa sổ QRS tại từng mức ngẫu nhiên hóa, tính trung bình theo bệnh nhân [khoảng tin cậy 95% từ bootstrap theo bệnh nhân ở bước 12].
 
 | Lớp | trained | head | stage4 | stage3 | stage2 | stage1 | stem | amplitude |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -402,7 +548,7 @@ Bước 12 bao phủ cả 2.267 trong 2.267 cặp (ECG, lớp) dương thật đ
 
 Ở mọi ô, hệ số làm giàu của `trained_recomputed` khớp với `trained` đến hai chữ số thập phân. Bước 12 lấy mẫu bootstrap riêng. Các trung bình từ trọng số đã huấn luyện khớp bước 10, nhưng hai bước có thể cho khoảng tin cậy hơi khác nhau.
 
-**Bảng 13.** Trung vị tương quan Spearman với IG đã lưu trên các cặp. Hai đại lượng được so sánh là giá trị có dấu ở từng mẫu (`rho_signed`) và khối lượng dương trong từng ô chuyển đạo × cửa sổ (`rho_cell`).
+**Bảng 19.** Trung vị tương quan Spearman với IG đã lưu trên các cặp. Hai đại lượng được so sánh là giá trị có dấu ở từng mẫu (`rho_signed`) và khối lượng dương trong từng ô chuyển đạo × cửa sổ (`rho_cell`).
 
 | Lớp | Cặp / bệnh nhân | Chỉ số | trained_recomputed | head | stage4 | stage3 | stage2 | stage1 | stem | amplitude |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -417,31 +563,31 @@ Bước 12 bao phủ cả 2.267 trong 2.267 cặp (ECG, lớp) dương thật đ
 | HYP | 176 / 161 | `rho_signed` | 1,00 | −0,06 | 0,08 | −0,06 | −0,04 | 0,00 | 0,00 | 0,06 |
 | HYP | 176 / 161 | `rho_cell` | 1,00 | 0,80 | 0,86 | 0,83 | 0,84 | 0,86 | 0,87 | 0,89 |
 
-![Hình 6](figures/results/val_sanity.png)
+![Hình 13](figures/results/val_sanity.png)
 
-*Hình 6. Hệ số làm giàu cửa sổ (hàng trên) và tương quan Spearman của độ lớn từng mẫu với IG đã lưu (hàng dưới) theo từng mốc tham chiếu trên tập validation. Mỗi biểu đồ ứng với một lớp. Hàng dưới thể hiện trung vị và các thanh biểu diễn khoảng tứ phân vị.*
+*Hình 13. Hệ số làm giàu cửa sổ (hàng trên) và tương quan Spearman của độ lớn từng mẫu với IG đã lưu (hàng dưới) theo từng mốc tham chiếu trên tập validation. Mỗi biểu đồ ứng với một lớp. Hàng dưới thể hiện trung vị và các thanh biểu diễn khoảng tứ phân vị.*
 
 Tính lại IG với trọng số đã huấn luyện tái tạo được các bản đồ đã lưu. Xét từng lớp, trung vị `rho_abs` nằm trong khoảng 0,9997-0,9998 (q25 ≥ 0,9995), trung vị `rho_signed` là 0,9999 và trung vị `rho_cell` là 1,0000. Chênh lệch giữa mọi hệ số làm giàu trung bình và giá trị tương ứng của IG đã lưu đều trong mức 0,0003. Ảnh hưởng của độ chính xác TF32 so với float32 là không đáng kể so với mức giảm ít nhất 0,35 của trung vị `rho_abs` sau ngẫu nhiên hóa.
 
-Trong chuỗi đặt lại tham số này, thứ hạng của các mẫu khi giữ dấu nhạy với trọng số (Bảng 13). Trung vị `rho_signed` của các lớp dao động từ −0,43 đến 0,38 sau khi đặt lại head, từ −0,04 đến 0,04 ở tầng 2, từ −0,01 đến 0,02 ở tầng 1 và từ −0,01 đến 0,00 khi đặt lại stem.
+Trong chuỗi đặt lại tham số này, thứ hạng của các mẫu khi giữ dấu nhạy với trọng số (Bảng 19). Trung vị `rho_signed` của các lớp dao động từ −0,43 đến 0,38 sau khi đặt lại head, từ −0,04 đến 0,04 ở tầng 2, từ −0,01 đến 0,02 ở tầng 1 và từ −0,01 đến 0,00 khi đặt lại stem.
 
-Độ lớn của các mẫu vẫn giữ được một phần thứ hạng (Bảng 10). Trung vị `rho_abs` theo lớp là 0,60-0,65 sau khi đặt lại head, 0,50-0,53 tại stem và 0,50-0,65 trên tất cả các mức ngẫu nhiên hóa. Mốc chỉ dùng biên độ, không cần mô hình, cho 0,66-0,69, cao hơn mọi trung vị theo lớp sau ngẫu nhiên hóa. Như Mục 3.5 cho thấy, khi baseline bằng 0, thừa số đầu vào $x$ vẫn có mặt trong IG với mọi trọng số. Điều này phù hợp với thứ hạng quan sát được, nhưng các tương quan trên chưa cho biết biên độ giải thích bao nhiêu phần của thứ hạng. Thứ tự các ô chuyển đạo × cửa sổ theo khối lượng dương cũng ít thay đổi. Trung vị `rho_cell` theo lớp là 0,74-0,91 qua các mức ngẫu nhiên hóa và 0,81-0,89 khi chỉ dùng biên độ.
+Độ lớn của các mẫu vẫn giữ được một phần thứ hạng (Bảng 16). Trung vị `rho_abs` theo lớp là 0,60-0,65 sau khi đặt lại head, 0,50-0,53 tại stem và 0,50-0,65 trên tất cả các mức ngẫu nhiên hóa. Mốc chỉ dùng biên độ, không cần mô hình, cho 0,66-0,69, cao hơn mọi trung vị theo lớp sau ngẫu nhiên hóa. Như Mục 3.5 cho thấy, khi baseline bằng 0, thừa số đầu vào $x$ vẫn có mặt trong IG với mọi trọng số. Điều này phù hợp với thứ hạng quan sát được, nhưng các tương quan trên chưa cho biết biên độ giải thích bao nhiêu phần của thứ hạng. Thứ tự các ô chuyển đạo × cửa sổ theo khối lượng dương cũng ít thay đổi. Trung vị `rho_cell` theo lớp là 0,74-0,91 qua các mức ngẫu nhiên hóa và 0,81-0,89 khi chỉ dùng biên độ.
 
-Hệ số làm giàu QRS theo lớp là 2,69-3,99 với trọng số đã huấn luyện, 2,99-3,22 với mạng hoàn toàn ngẫu nhiên và 2,46-2,83 khi chỉ dùng biên độ (Hình 6). Vì vậy, một hệ số tuyệt đối gần 3 chưa đủ để kết luận bộ phân loại đã học gì. Hai đối chứng chưa định lượng được biên độ làm tăng tỷ phần QRS của mô hình đã huấn luyện bao nhiêu, cũng chưa tách được ảnh hưởng của biên độ khỏi kiến trúc mạng. Bằng chứng bộ phân loại dựa vào QRS đến từ phép che không dùng gradient ở bước 11.
+Hệ số làm giàu QRS theo lớp là 2,69-3,99 với trọng số đã huấn luyện, 2,99-3,22 với mạng hoàn toàn ngẫu nhiên và 2,46-2,83 khi chỉ dùng biên độ (Hình 13). Vì vậy, một hệ số tuyệt đối gần 3 chưa đủ để kết luận bộ phân loại đã học gì. Hai đối chứng chưa định lượng được biên độ làm tăng tỷ phần QRS của mô hình đã huấn luyện bao nhiêu, cũng chưa tách được ảnh hưởng của biên độ khỏi kiến trúc mạng. Bằng chứng bộ phân loại dựa vào QRS đến từ phép che không dùng gradient ở bước 11.
 
 Ước lượng điểm của hệ số làm giàu QRS với trọng số đã huấn luyện cao hơn tại stem ở MI (3,99 [3,89 đến 4,10] so với 3,20 [3,11 đến 3,29]) và CD (3,51 [3,40 đến 3,61] so với 2,99 [2,91 đến 3,07]). Hai ước lượng gần nhau ở NORM (3,09 so với 3,08). Giá trị với trọng số đã huấn luyện thấp hơn ở STTC (2,85 so với 3,03) và HYP (2,69 so với 3,22). Đây là kết quả của một chuỗi ngẫu nhiên hóa. Mỗi khoảng tin cậy chỉ mô tả một mốc tham chiếu riêng nên không kiểm định chênh lệch ghép cặp.
 
-Hệ số làm giàu QRS không thay đổi đơn điệu (Bảng 12). Trên các lớp, hệ số này dao động từ 1,75 đến 2,66 ở tầng 4, từ 1,75 đến 2,29 ở tầng 3, từ 2,11 đến 2,35 ở tầng 2, từ 2,86 đến 3,34 ở tầng 1 và từ 2,99 đến 3,22 tại stem. Ở STTC, hệ số tăng từ 2,58 tại head lên 2,66 ở tầng 4, rồi giảm xuống 1,75 ở tầng 3.
+Hệ số làm giàu QRS không thay đổi đơn điệu (Bảng 18). Trên các lớp, hệ số này dao động từ 1,75 đến 2,66 ở tầng 4, từ 1,75 đến 2,29 ở tầng 3, từ 2,11 đến 2,35 ở tầng 2, từ 2,86 đến 3,34 ở tầng 1 và từ 2,99 đến 3,22 tại stem. Ở STTC, hệ số tăng từ 2,58 tại head lên 2,66 ở tầng 4, rồi giảm xuống 1,75 ở tầng 3.
 
-Với trọng số đã huấn luyện, hệ số làm giàu T ở NORM và một số tỷ số làm giàu ST giữa các lớp cao hơn (Bảng 11). Ở NORM, hệ số làm giàu T đạt 1,20 [1,18 đến 1,22] với trọng số đã huấn luyện, 0,90 tại stem và 1,02 khi chỉ dùng biên độ. Bước 11 cũng xác nhận vai trò của sóng T đối với NORM. Ở MI và CD, hệ số làm giàu T lần lượt là 0,48 và 0,49 với trọng số đã huấn luyện, so với 0,74 và 0,82 tại stem. Ở NORM, hệ số làm giàu ST là 0,42 với trọng số đã huấn luyện, 0,58 tại stem và 0,70 khi chỉ dùng biên độ. Với STTC, CD và HYP, tỷ số làm giàu ST so với NORM (tỷ số giữa các hệ số làm giàu trung bình) là 1,90-2,21 với trọng số đã huấn luyện, 1,29-1,34 tại stem và 1,21-1,24 khi chỉ dùng biên độ.
+Với trọng số đã huấn luyện, hệ số làm giàu T ở NORM và một số tỷ số làm giàu ST giữa các lớp cao hơn (Bảng 17). Ở NORM, hệ số làm giàu T đạt 1,20 [1,18 đến 1,22] với trọng số đã huấn luyện, 0,90 tại stem và 1,02 khi chỉ dùng biên độ. Bước 11 cũng xác nhận vai trò của sóng T đối với NORM. Ở MI và CD, hệ số làm giàu T lần lượt là 0,48 và 0,49 với trọng số đã huấn luyện, so với 0,74 và 0,82 tại stem. Ở NORM, hệ số làm giàu ST là 0,42 với trọng số đã huấn luyện, 0,58 tại stem và 0,70 khi chỉ dùng biên độ. Với STTC, CD và HYP, tỷ số làm giàu ST so với NORM (tỷ số giữa các hệ số làm giàu trung bình) là 1,90-2,21 với trọng số đã huấn luyện, 1,29-1,34 tại stem và 1,21-1,24 khi chỉ dùng biên độ.
 
-### 4.9 Độ bền với nhiễu (RQ3, bước 13)
+### 4.10 Độ bền với nhiễu (RQ3, bước 13)
 
-Trên tập test sạch, macro AUROC đạt 0,925 và macro F1 đạt 0,741, khớp với kết quả đã báo cáo. Xác suất tính lại lệch tối đa 0,000521 so với bước 05, trong dung sai 0,001. Từ 24 xuống 12 dB, mức thay đổi tuyệt đối của macro AUROC không vượt quá 0,004 với cả ba loại nhiễu cộng. Ở 0 dB, chênh lệch so với tín hiệu sạch là −0,056 với nhiễu tĩnh, −0,014 với trôi đường nền và −0,003 với nhiễu từng đợt (Bảng 14). Mức 0 dB của nhiễu từng đợt tính trong đợt. Các đợt chiếm trung bình 0,170 tổng số mẫu và SNR trung bình trên toàn bản ghi là 7,8 dB.
+Trên tập test sạch, macro AUROC đạt 0,925 và macro F1 đạt 0,741, khớp với kết quả đã báo cáo. Xác suất tính lại lệch tối đa 0,000521 so với bước 05, trong dung sai 0,001. Từ 24 xuống 12 dB, mức thay đổi tuyệt đối của macro AUROC không vượt quá 0,004 với cả ba loại nhiễu cộng. Ở 0 dB, chênh lệch so với tín hiệu sạch là −0,056 với nhiễu tĩnh, −0,014 với trôi đường nền và −0,003 với nhiễu từng đợt (Bảng 20). Mức 0 dB của nhiễu từng đợt tính trong đợt. Các đợt chiếm trung bình 0,170 tổng số mẫu và SNR trung bình trên toàn bản ghi là 7,8 dB.
 
 Khi mất 1, 3 và 6 chuyển đạo, macro AUROC thay đổi lần lượt −0,007, −0,039 và −0,123. Với 6 chuyển đạo bị mất, macro F1 giảm nhiều hơn (−0,258). F1 tính trên quyết định ở ngưỡng cố định của bước 06, còn AUROC đo khả năng xếp hạng. Tỷ lệ quyết định ECG–lớp thay đổi so với tín hiệu sạch tăng theo mức nhiễu, đạt 0,156 với nhiễu tĩnh 0 dB và 0,229 khi mất 6 chuyển đạo.
 
-**Bảng 14.** Hiệu năng trên tập test. Δ là giá trị sau gây nhiễu trừ giá trị sạch. Trong ngoặc vuông là khoảng tin cậy 95% từ bootstrap ghép cặp theo bệnh nhân.
+**Bảng 20.** Hiệu năng trên tập test. Δ là giá trị sau gây nhiễu trừ giá trị sạch. Trong ngoặc vuông là khoảng tin cậy 95% từ bootstrap ghép cặp theo bệnh nhân.
 
 | Điều kiện | Macro AUROC [KTC] | Δ macro AUROC [KTC] | Macro F1 | Δ macro F1 [KTC] | Tỷ lệ đổi quyết định |
 | --- | --- | --- | --- | --- | --- |
@@ -459,11 +605,11 @@ Khi mất 1, 3 và 6 chuyển đạo, macro AUROC thay đổi lần lượt −0
 | Mất 3 chuyển đạo | 0,886 [0,877 đến 0,895] | −0,039 [−0,045 đến −0,033] | 0,659 | −0,081 [−0,097 đến −0,064] | 0,100 |
 | Mất 6 chuyển đạo | 0,802 [0,790 đến 0,814] | −0,123 [−0,134 đến −0,112] | 0,483 | −0,258 [−0,278 đến −0,237] | 0,229 |
 
-Trên 200 cặp ECG–lớp dương thật khi tín hiệu sạch (40 cặp mỗi lớp), thứ hạng độ lớn IG theo mẫu thay đổi ngay cả khi hiệu năng phân loại thay đổi ít (Bảng 15). Với nhiễu tĩnh 12 dB, macro AUROC thay đổi −0,004. Trung vị tương quan Spearman giữa bản đồ sạch và bản đồ nhiễu dao động từ 0,48 đến 0,56 giữa các lớp khi xét độ lớn IG theo mẫu (ρ<sub>abs</sub>), và từ 0,95 đến 0,97 khi xét tỷ phần IG dương theo ô chuyển đạo × cửa sổ tính từ đỉnh R (ρ<sub>cell</sub>). Ở 0 dB với nhiễu tĩnh, các khoảng tương ứng là 0,17 đến 0,24 và 0,70 đến 0,80. Thay đổi trung vị của tỷ phần IG dương trong cửa sổ QRS là −0,20 đến −0,10. Khi mất 6 chuyển đạo, trung vị ρ<sub>cell</sub> chỉ còn 0,28 đến 0,38.
+Trên 200 cặp ECG–lớp dương thật khi tín hiệu sạch (40 cặp mỗi lớp), thứ hạng độ lớn IG theo mẫu thay đổi ngay cả khi hiệu năng phân loại thay đổi ít (Bảng 21). Với nhiễu tĩnh 12 dB, macro AUROC thay đổi −0,004. Trung vị tương quan Spearman giữa bản đồ sạch và bản đồ nhiễu dao động từ 0,48 đến 0,56 giữa các lớp khi xét độ lớn IG theo mẫu (ρ<sub>abs</sub>), và từ 0,95 đến 0,97 khi xét tỷ phần IG dương theo ô chuyển đạo × cửa sổ tính từ đỉnh R (ρ<sub>cell</sub>). Ở 0 dB với nhiễu tĩnh, các khoảng tương ứng là 0,17 đến 0,24 và 0,70 đến 0,80. Thay đổi trung vị của tỷ phần IG dương trong cửa sổ QRS là −0,20 đến −0,10. Khi mất 6 chuyển đạo, trung vị ρ<sub>cell</sub> chỉ còn 0,28 đến 0,38.
 
-Với nhiễu từng đợt ở 0 dB, IG dương tập trung vào các mẫu trong đợt. Hệ số làm giàu là tỷ phần IG dương trong đợt chia cho tỷ phần mẫu thuộc đợt. Dùng cùng mặt nạ, trung vị theo lớp là 1,33 đến 1,57 trên bản đồ nhiễu và 0,95 đến 1,02 trên bản đồ sạch. Hình 7 cho thấy hiệu năng và độ ổn định IG ở từng mức nhiễu.
+Với nhiễu từng đợt ở 0 dB, IG dương tập trung vào các mẫu trong đợt. Hệ số làm giàu là tỷ phần IG dương trong đợt chia cho tỷ phần mẫu thuộc đợt. Dùng cùng mặt nạ, trung vị theo lớp là 1,33 đến 1,57 trên bản đồ nhiễu và 0,95 đến 1,02 trên bản đồ sạch. Hình 14 cho thấy hiệu năng và độ ổn định IG ở từng mức nhiễu.
 
-**Bảng 15.** Độ ổn định của IG trên tập test. Mỗi ô cho biết khoảng từ trung vị thấp nhất đến trung vị cao nhất giữa các lớp (40 cặp mỗi lớp). Δ tỷ phần QRS được tính bằng tỷ phần sau gây nhiễu trừ tỷ phần sạch.
+**Bảng 21.** Độ ổn định của IG trên tập test. Mỗi ô cho biết khoảng từ trung vị thấp nhất đến trung vị cao nhất giữa các lớp (40 cặp mỗi lớp). Δ tỷ phần QRS được tính bằng tỷ phần sau gây nhiễu trừ tỷ phần sạch.
 
 | Điều kiện | ρ<sub>abs</sub> | ρ<sub>cell</sub> | Δ tỷ phần QRS | Làm giàu trong đợt (sạch) | Làm giàu trong đợt (nhiễu) |
 | --- | --- | --- | --- | --- | --- |
@@ -480,24 +626,24 @@ Với nhiễu từng đợt ở 0 dB, IG dương tập trung vào các mẫu tro
 | Mất 3 chuyển đạo | 0,47 đến 0,49 | 0,53 đến 0,59 | −0,03 đến 0,02 | — | — |
 | Mất 6 chuyển đạo | 0,23 đến 0,29 | 0,28 đến 0,38 | −0,04 đến 0,03 | — | — |
 
-![Hình 7](figures/results/test_robustness.png)
+![Hình 14](figures/results/test_robustness.png)
 
-*Hình 7. Trên tập test, các ô lần lượt biểu diễn macro AUROC theo SNR cho ba loại nhiễu cộng, macro AUROC theo số chuyển đạo bị mất, tỷ lệ đổi quyết định theo điều kiện và trung vị tương quan Spearman của độ lớn IG theo lớp và điều kiện.*
+*Hình 14. Trên tập test, các ô lần lượt biểu diễn macro AUROC theo SNR cho ba loại nhiễu cộng, macro AUROC theo số chuyển đạo bị mất, tỷ lệ đổi quyết định theo điều kiện và trung vị tương quan Spearman của độ lớn IG theo lớp và điều kiện.*
 
 Trên ECG không thêm nhiễu, macro AUROC là 0,921 ở 513 ECG có ít nhất một nhãn nhiễu do người chú giải PTB-XL gán và 0,927 ở 1.645 ECG không có nhãn nhiễu. Chênh lệch là −0,006 [−0,025 đến 0,011]. So với nhóm không có nhãn nhiễu, chênh lệch là −0,001 [−0,022 đến 0,021] với nhãn trôi đường nền, −0,008 [−0,034 đến 0,013] với nhãn nhiễu tĩnh và −0,025 [−0,105 đến 0,031] với nhãn nhiễu từng đợt. Mọi khoảng tin cậy của chênh lệch đều chứa 0. Chỉ 2 ECG có nhãn `electrodes_problems` nên nhóm này không được đánh giá. Các nhãn của người chú giải khác với cờ QC của bước 02. Một ECG có thể mang nhiều nhãn nên các nhóm theo từng nhãn chồng lấp nhau, nhưng mỗi nhóm đều được so với cùng nhóm ECG không có nhãn. Thành phần ca bệnh giữa các nhóm khác nhau nên so sánh này chỉ mang tính mô tả.
 
-### 4.10 Phân tích
+### 4.11 Phân tích
 
-**(a) Vai trò của QRS và tỷ phần IG ở QRS.** QRS có hệ số làm giàu 2,7-4,0 ở mọi lớp, kể cả NORM. IG với baseline 0 ưu tiên mẫu có biên độ cao (Mục 3.5), phù hợp với quan sát của Gumpfer và cộng sự [23] về các phương pháp dùng gradient trên PTB-XL. Bước 11 xác nhận bộ phân loại dựa vào QRS dù phép thử không dùng gradient. Hệ số làm giàu QRS đạt 2,99-3,22 với mạng hoàn toàn ngẫu nhiên và 2,46-2,83 với riêng biên độ (Mục 4.8). Do đó, giá trị tuyệt đối gần 3 chưa chứng minh được mô hình đã học đặc trưng này. So với mạng ngẫu nhiên, ước lượng điểm của mạng đã huấn luyện cao hơn ở MI và CD, gần bằng ở NORM và thấp hơn ở STTC và HYP. Cả hai đối chứng đều chưa tách được biên độ khỏi kiến trúc mạng hoặc định lượng được mức biên độ làm tăng tỷ phần QRS sau huấn luyện.
+**(a) Vai trò của QRS và tỷ phần IG ở QRS.** QRS có hệ số làm giàu 2,7-4,0 ở mọi lớp, kể cả NORM. IG với baseline 0 ưu tiên mẫu có biên độ cao (Mục 3.5), phù hợp với quan sát của Gumpfer và cộng sự [23] về các phương pháp dùng gradient trên PTB-XL. Bước 11 xác nhận bộ phân loại dựa vào QRS dù phép thử không dùng gradient. Hệ số làm giàu QRS đạt 2,99-3,22 với mạng hoàn toàn ngẫu nhiên và 2,46-2,83 với riêng biên độ (Mục 4.9). Do đó, giá trị tuyệt đối gần 3 chưa chứng minh được mô hình đã học đặc trưng này. So với mạng ngẫu nhiên, ước lượng điểm của mạng đã huấn luyện cao hơn ở MI và CD, gần bằng ở NORM và thấp hơn ở STTC và HYP. Cả hai đối chứng đều chưa tách được biên độ khỏi kiến trúc mạng hoặc định lượng được mức biên độ làm tăng tỷ phần QRS sau huấn luyện.
 
-**(b) Đặc điểm riêng của từng lớp thể hiện qua đối chiếu.** Tỷ phần IG dương ở ST của MI gấp 1,36 lần NORM. Tỷ số tương ứng là 2,08 cho STTC, 2,12 cho CD và 2,34 cho HYP (các tỷ phần là 0,080, 0,123, 0,125 và 0,138, so với 0,059 ở NORM). Tỷ phần T cao nhất ở NORM (0,300), thấp nhất ở MI (0,128) và CD (0,131). Tỷ phần P cao nhất ở CD (0,099 so với 0,075 ở NORM). Trong mỗi lớp, ST có hệ số làm giàu dưới mức trung tính (E < 1). Tuy nhiên, tỷ phần ST của STTC, CD và HYP cao gấp khoảng 2 lần NORM. Chỉ riêng hệ số làm giàu tuyệt đối $E_{\mathrm{ST}}$ < 1 chưa cho biết bộ phân loại có bỏ qua đoạn ST hay không. So sánh giữa các lớp mô tả cách phân bố khối lượng IG dương. Để kiểm tra dự đoán thay đổi thế nào, chúng tôi che ST hoặc T ở mọi nhịp (Mục 4.7) và không tìm thấy bằng chứng cho thấy bộ phân loại dựa vào cửa sổ nào trong hai cửa sổ này khi dự đoán STTC. Tỷ số làm giàu ST của STTC, CD và HYP so với NORM là 1,90-2,21 với trọng số đã huấn luyện, 1,29-1,34 tại stem và 1,21-1,24 khi chỉ dùng biên độ. Tỷ số giữa các tỷ phần ST (2,08-2,34, tỷ số của $s$) khác tỷ số giữa các hệ số làm giàu (1,90-2,21, tỷ số của $E_{\mathrm{ST}}$) vì tỷ phần thời gian ST τ khác nhau giữa các lớp (0,142 ở NORM và 0,149-0,155 ở STTC, CD và HYP, Bảng 5).
+**(b) Đặc điểm riêng của từng lớp thể hiện qua đối chiếu.** Tỷ phần IG dương ở ST của MI gấp 1,36 lần NORM. Tỷ số tương ứng là 2,08 cho STTC, 2,12 cho CD và 2,34 cho HYP (các tỷ phần là 0,080, 0,123, 0,125 và 0,138, so với 0,059 ở NORM). Tỷ phần T cao nhất ở NORM (0,300), thấp nhất ở MI (0,128) và CD (0,131). Tỷ phần P cao nhất ở CD (0,099 so với 0,075 ở NORM). Trong mỗi lớp, ST có hệ số làm giàu dưới mức trung tính (E < 1). Tuy nhiên, tỷ phần ST của STTC, CD và HYP cao gấp khoảng 2 lần NORM. Chỉ riêng hệ số làm giàu tuyệt đối $E_{\mathrm{ST}}$ < 1 chưa cho biết bộ phân loại có bỏ qua đoạn ST hay không. So sánh giữa các lớp mô tả cách phân bố khối lượng IG dương. Để kiểm tra dự đoán thay đổi thế nào, chúng tôi che ST hoặc T ở mọi nhịp (Mục 4.8) và không tìm thấy bằng chứng cho thấy bộ phân loại dựa vào cửa sổ nào trong hai cửa sổ này khi dự đoán STTC. Tỷ số làm giàu ST của STTC, CD và HYP so với NORM là 1,90-2,21 với trọng số đã huấn luyện, 1,29-1,34 tại stem và 1,21-1,24 khi chỉ dùng biên độ. Tỷ số giữa các tỷ phần ST (2,08-2,34, tỷ số của $s$) khác tỷ số giữa các hệ số làm giàu (1,90-2,21, tỷ số của $E_{\mathrm{ST}}$) vì tỷ phần thời gian ST τ khác nhau giữa các lớp (0,142 ở NORM và 0,149-0,155 ở STTC, CD và HYP, Bảng 11).
 
 **(c) Những điểm phù hợp với tiêu chuẩn ECG khi đối chiếu các lớp**
 - *HYP.* Ba chuyển đạo nổi bật nhất là V5, V1 và V6. Tiêu chuẩn điện thế Sokolow-Lyon dùng tổng biên độ sóng S ở V1 và sóng R ở V5 hoặc V6 để đánh giá phì đại thất trái [41]. Mức giảm vượt đối chứng ở QRS phù hợp với tiêu chuẩn này (2,87 [2,64 đến 3,13] khi điền 0 và 2,77 [2,49 đến 3,02] khi nội suy). ST và T đều có chênh lệch âm (với hai cách điền tương ứng, ST là −0,29 và −0,60, T là −1,01 và −1,36). Phép che do đó không ủng hộ cách diễn giải tỷ phần IG ở ST và T là biểu hiện của kiểu quá tải thất (strain).
 - *CD.* V1 là chuyển đạo quan trọng để phân biệt blốc nhánh phải và trái. III và aVF cho thấy các biến đổi trục điện tim, chẳng hạn trong blốc phân nhánh trái trước. Đường cong theo nhịp ở CD rộng nhất (cao hơn nửa cực đại từ −20 đến +40 ms), phù hợp với QRS kéo dài. CD cũng có tỷ phần P lớn nhất, hợp lý trong bối cảnh rối loạn dẫn truyền nhĩ thất. Tuy nhiên, tín hiệu từ cửa sổ P còn yếu (E = 0,72).
 - *MI.* MI tập trung mạnh nhất ở QRS (E = 3,99, chiếm 58% IG dương). Tính trên toàn chuyển đạo, V1 và V5 có tỷ phần lớn nhất, sau đó là aVL và aVF. Trong các ô chuyển đạo × cửa sổ, III-QRS đứng thứ ba. Các chuyển đạo này bao phủ vùng trước, bên và dưới. Phân bố đó phù hợp với sóng Q và biến đổi QRS của nhồi máu cơ tim đã hình thành, thường gặp trong PTB-XL. Mô hình ít dựa vào ST để nhận diện MI (E = 0,51, tỷ số giữa các tỷ phần là 1,36 và tỷ số giữa các hệ số làm giàu là 1,22 so với NORM). Chỉ QRS có mức giảm vượt đối chứng dương (1,53 khi điền 0 và 1,65 khi nội suy). Các đối chứng khớp thời gian của QRS chỉ làm logit giảm rất ít (0,04 và 0,12). Khi điền 0, che ST hoặc T làm logit MI tăng nhẹ (mức giảm thô lần lượt là −0,28 và −0,44). Kết quả phù hợp với nhồi máu đã hình thành có sóng Q và không ủng hộ cách diễn giải ST là bằng chứng của thiếu máu cục bộ cấp.
 - *NORM.* Chỉ NORM có cửa sổ T được làm giàu (1,20, với đỉnh phụ ở +260 ms). Tỷ phần theo chuyển đạo cao nhất ở V5, aVR và V6. Che T ở mọi nhịp xác nhận vai trò của sóng T. Mức giảm vượt đối chứng là 2,25 [2,17 đến 2,33] khi điền 0 và 2,88 [2,74 đến 3,01] khi nội suy. Điều này gợi ý mô hình nhận biết ECG bình thường một phần nhờ sóng T dương, hình dạng rõ ở các chuyển đạo bên và QRS thường âm ở aVR. Bằng chứng về tính bình thường này có thể hữu ích khi sàng lọc suy tim vì ECG bình thường làm giảm khả năng suy tim [1]. Ứng dụng này cần được đánh giá trên một quần thể có nhãn suy tim vì PTB-XL không có nhãn suy tim.
-- *STTC.* Đây là lớp ít phù hợp nhất với tiêu chuẩn ECG. Lớp được xác định bởi biến đổi ST và T, nhưng 41% IG dương nằm trong QRS. Cả $E_{\mathrm{ST}}$ = 0,80 và $E_{\mathrm{T}}$ = 0,89 đều dưới 1. IG có đỉnh phụ ở +190 ms và tỷ số giữa tỷ phần ST của STTC và NORM là 2,08. Tuy vậy, che ST hoặc T ở mọi nhịp làm logit STTC giảm ít hơn khi che cùng thời lượng ở vị trí khác (Bảng 8). Chỉ QRS có mức giảm vượt đối chứng dương (1,38 khi điền 0 và 0,98 khi nội suy). Kết quả không ủng hộ giả thuyết rằng sự phụ thuộc của IG vào biên độ đã che khuất bằng chứng từ ST biên độ thấp. Mô hình chủ yếu dựa vào QRS, có thể vì biến đổi QRS thường đi kèm biến đổi ST-T. Đây có thể là một lối tắt của mô hình. Trong năm lớp, STTC có căn cứ sinh lý yếu nhất.
+- *STTC.* Đây là lớp ít phù hợp nhất với tiêu chuẩn ECG. Lớp được xác định bởi biến đổi ST và T, nhưng 41% IG dương nằm trong QRS. Cả $E_{\mathrm{ST}}$ = 0,80 và $E_{\mathrm{T}}$ = 0,89 đều dưới 1. IG có đỉnh phụ ở +190 ms và tỷ số giữa tỷ phần ST của STTC và NORM là 2,08. Tuy vậy, che ST hoặc T ở mọi nhịp làm logit STTC giảm ít hơn khi che cùng thời lượng ở vị trí khác (Bảng 14). Chỉ QRS có mức giảm vượt đối chứng dương (1,38 khi điền 0 và 0,98 khi nội suy). Kết quả không ủng hộ giả thuyết rằng sự phụ thuộc của IG vào biên độ đã che khuất bằng chứng từ ST biên độ thấp. Mô hình chủ yếu dựa vào QRS, có thể vì biến đổi QRS thường đi kèm biến đổi ST-T. Đây có thể là một lối tắt của mô hình. Trong năm lớp, STTC có căn cứ sinh lý yếu nhất.
 
 **(d) Tác động cục bộ nhỏ nhưng có ý nghĩa thống kê.** Che một cửa sổ 0,5 giây chỉ làm xác suất giảm trung bình 2,8 điểm phần trăm. Một ECG 10 giây chứa khoảng 12 nhịp nên các nhịp còn lại vẫn mang thông tin tương tự. Bước 11 loại bỏ sự lặp lại này bằng cách che QRS ở mọi nhịp. Khi điền 0, mức giảm thô 1,57-4,09 ở bước này có đơn vị logit, còn mức giảm 0,028 ở bước 08 có đơn vị xác suất.
 
@@ -530,7 +676,7 @@ ResNet1D chuẩn đạt hiệu năng ngang mức benchmark trên PTB-XL (macro A
 ## 6. Hướng nghiên cứu tiếp theo
 
 1. **Mở rộng phép kiểm tra bằng ngẫu nhiên hóa tham số.**
-   - Đã hoàn tất chuỗi ngẫu nhiên hóa tích lũy [19] và mốc tham chiếu biên độ không dùng mô hình ($|x|$) (Mục 4.8).
+   - Đã hoàn tất chuỗi ngẫu nhiên hóa tích lũy [19] và mốc tham chiếu biên độ không dùng mô hình ($|x|$) (Mục 4.9).
    - Lặp lại chuỗi với các seed khác, ngẫu nhiên hóa từng tầng độc lập và thực hiện cùng phép kiểm tra với các baseline IG khác.
 2. **Độ bền (hướng 2 trong đề cương).** Thử nhiễu ghi thực tế, gồm bản ghi nhiễu cơ và nhiễu do điện cực chuyển động từ MIT-BIH Noise Stress Test Database. Đánh giá nhiễu điện lưới ở tần số lấy mẫu 500 Hz và so sánh huấn luyện có và không bổ sung nhiễu.
 3. **Cải thiện baseline và cửa sổ.** So sánh baseline 0 với baseline bất biến với phép dịch [36], baseline làm trơn hoặc dựa trên nhịp trung vị, và phương pháp expected gradients (gradient kỳ vọng). Thay cửa sổ cố định bằng bộ xác định ranh giới sóng đã được thẩm định trên LUDB [42].
@@ -700,3 +846,25 @@ Kết quả huấn luyện trên GPU có thể khác ở những chữ số cu�
 | Độ trung thực | Mức phù hợp giữa attribution và độ nhạy thực tế của mô hình khi đầu vào bị tác động |
 | Kiểm tra bằng ngẫu nhiên hóa tham số | Đối chiếu IG với IG đã lưu của mô hình đã huấn luyện khi lần lượt đặt lại trọng số từ head đến stem |
 | Mốc tham chiếu biên độ | Trị tuyệt đối của đầu vào đã chuẩn hóa z-score tại từng chuyển đạo và mẫu, tính không cần mô hình |
+
+### G. Từ điển dữ liệu
+
+**Bảng G1.** Metadata nguồn và các trường dẫn xuất. Bộ phân loại nhận dạng sóng làm đầu vào. Các trường dưới đây dùng để nhận diện bản ghi, xác định nhãn và nhóm phân tích, kiểm tra chất lượng hoặc đánh giá theo nhóm.
+
+| Cột | Kiểu dữ liệu | Ý nghĩa | Mục đích sử dụng |
+| --- | --- | --- | --- |
+| `ecg_id` | Mã định danh dạng số | Mã duy nhất của bản ghi | Liên kết metadata, dạng sóng, dự đoán và lời giải thích. |
+| `patient_id` | Mã định danh dạng số | Mã chung của các bản ghi thuộc cùng bệnh nhân | Kiểm tra bệnh nhân giữa các tập và tính trọng số cho bản đồ theo bệnh nhân. |
+| `age` | Số, đơn vị năm | Tuổi tại thời điểm ghi. Giá trị 300 biểu thị tuổi trên 89. | Mô tả nhóm nghiên cứu và phân nhóm kết quả test theo tuổi. |
+| `sex` | Mã phân loại | Giới được ghi nhận (0 là nam, 1 là nữ) | Mô tả nhóm nghiên cứu và phân nhóm kết quả test theo giới. |
+| `height` | Số, cm | Chiều cao được ghi nhận, có thể thiếu | Đánh giá mức độ đầy đủ của số đo trong EDA. |
+| `weight` | Số, kg | Cân nặng được ghi nhận, có thể thiếu | Đánh giá mức độ đầy đủ của số đo trong EDA. |
+| `strat_fold` | Số nguyên | Fold do PTB-XL gán theo bệnh nhân | Chia bản ghi vào tập huấn luyện, validation và test. |
+| `scp_codes` | Văn bản mã hóa một từ điển | Mã SCP và độ tin cậy ghi trong báo cáo | Ánh xạ mã chẩn đoán sang nhãn superclass. |
+| `filename_lr` | Chuỗi đường dẫn | Đường dẫn cơ sở tương đối của bản ghi 100 Hz | Tìm dạng sóng đầu vào cho mô hình. |
+| `baseline_drift` | Văn bản tự do | Ghi chú về trôi đường nền | Gắn cờ bản ghi có chú giải trôi đường nền. |
+| `static_noise` | Văn bản tự do | Ghi chú về nhiễu tĩnh | Gắn cờ bản ghi có chú giải nhiễu tĩnh. |
+| `burst_noise` | Văn bản tự do | Ghi chú về nhiễu từng đợt | Gắn cờ bản ghi có chú giải nhiễu từng đợt. |
+| `electrodes_problems` | Văn bản tự do | Ghi chú về vấn đề ở điện cực | Gắn cờ bản ghi có chú giải về điện cực. |
+| `NORM`, `MI`, `STTC`, `CD`, `HYP` | Các biến nhị phân dẫn xuất | Sự hiện diện của mã chẩn đoán tương ứng với từng superclass theo D1 | Xác định nhãn đích cho bài toán đa nhãn. |
+| `included` / `exclusion_reason` | Biến logic / văn bản dẫn xuất | Theo D2, khi thiếu superclass chẩn đoán, đặt `included=False` và ghi lý do `no_superclass`. | Chọn ECG có nhãn và truy vết bản ghi bị loại về dữ liệu nguồn. |
