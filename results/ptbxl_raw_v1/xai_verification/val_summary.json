@@ -1,0 +1,18 @@
+{
+  "checkpoint_sha256": "b7489d1bcb0b18a381cd2cbc50327b38d238af75d6f4a4dfe701a5f8bd021f86",
+  "data_config_hash": "a3a37a209fe729d1e8879566c87d35e106363d80256174c3d19d17d35322094b",
+  "signal_variant": "raw",
+  "baseline": "zeros",
+  "n_steps": 50,
+  "seed": 42,
+  "window_size": 50,
+  "step_size": 25,
+  "n_pairs": 100,
+  "n_patients": 98,
+  "mean_drop_high": 0.02770588457584381,
+  "mean_drop_control": 0.011886183470487595,
+  "frac_high_gt_control": 0.74,
+  "wilcoxon_statistic": 3655.0,
+  "wilcoxon_p": 6.59804704276208e-06,
+  "wilcoxon_note": null
+}

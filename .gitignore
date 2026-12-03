@@ -40,8 +40,7 @@ venv.bak/
 # ------------------------------------------------------------------------------
 # 3. Jupyter Notebooks & Caches
 # ------------------------------------------------------------------------------
-.ipynb_checkpoints
-*/.ipynb_checkpoints/*
+.ipynb_checkpoints/
 profile_default/
 ipython_config.py
 
@@ -56,6 +55,7 @@ ipython_config.py
 tempCodeRunnerFile.py
 .ruff_cache/
 .pytest_cache/
+.pytest_tmp_*/
 
 # ------------------------------------------------------------------------------
 # 5. OS Generated Files
@@ -83,6 +83,7 @@ Thumbs.db
 *.gz
 *.rar
 *.7z
+*.part
 
 # Ignore WFDB binary and header files
 *.dat
@@ -101,11 +102,9 @@ Thumbs.db
 data/raw/*
 !data/raw/.gitkeep
 
-# Ignore generated heavy processed tensors except .gitkeep and lightweight configs/summaries
+# Ignore generated processed artifacts except .gitkeep
 data/processed/*
 !data/processed/.gitkeep
-!data/processed/norm_stats.json
-!data/processed/data_summary.json
 
 # Ignore interim and external data
 data/interim/*
@@ -114,10 +113,10 @@ data/external/*
 !data/external/.gitkeep
 
 # ------------------------------------------------------------------------------
-# 8. Checkpoints & Training Runs / Logs
+# 8. Run Artifacts & Training Logs
 # ------------------------------------------------------------------------------
-checkpoints/*
-!checkpoints/.gitkeep
+artifacts/*
+!artifacts/.gitkeep
 runs/
 wandb/
 logs/
@@ -128,6 +127,3 @@ logs/
 # ------------------------------------------------------------------------------
 external/**/.git/
 external/**/.github/
-# Streamlit
-.streamlit/secrets.toml
-*.npy

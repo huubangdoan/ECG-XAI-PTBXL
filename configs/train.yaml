@@ -1,0 +1,24 @@
+model:
+  name: "ResNet1D"
+  in_channels: 12
+  base_filters: 64
+  kernel_size: 7
+  stride: 2
+  num_classes: 5
+  dropout: 0.2
+  blocks_per_stage: [2, 2, 2, 2]
+
+training:
+  batch_size: 64
+  epochs: 50
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  loss: "BCEWithLogitsLoss"
+  seed: 42
+  device: "auto"
+  output_dir: "artifacts/runs"
+  signal_variant: "raw"
+  num_workers: 0
+  monitor: "val_macro_auroc"
+  early_stopping_patience: 10
+  lr_scheduler: {name: "reduce_on_plateau", factor: 0.5, patience: 3}

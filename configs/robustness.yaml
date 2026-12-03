@@ -1,0 +1,9 @@
+robustness:
+  split: test
+  seed: 42
+  snr_db: [24, 18, 12, 6, 0]
+  additive_kinds: [baseline_wander, static, burst]
+  dropout_leads: [1, 3, 6]
+  n_bootstrap: 1000
+  attribution_pairs_per_class: 40
+  batch_size: 128
